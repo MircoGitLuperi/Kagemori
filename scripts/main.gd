@@ -13,6 +13,11 @@ const LAUNCH_POINT := Vector2(360, 1190)
 const GUARD_SCALE := 4.1                # grandezza del protagonista (sprite di tools: sprite_valutazione/protagonista)
 const SHURIKEN_SPEED := 1500.0
 const THROW_COOLDOWN := 0.15
+# Lancio (guard_throw, 22 fotogrammi): la stella parte subito al tocco, quindi l'animazione
+# parte dal braccio gia' caricato (fotogramma 10: rilascio al 13) e finisce col ritorno in posa.
+const THROW_ANIM := 0.42
+const THROW_FIRST := 10
+const THROW_FRAMES := 22
 const MAX_LIVES := 5
 const ROW_YS := [500.0, 770.0, 1045.0]   # file di nascondigli: alberi, cespugli, muretto
 const SPAWN_Y := 300.0                  # i ninja sbucano dal bosco, al bordo del prato
@@ -76,6 +81,8 @@ var hero_tex: Texture2D = preload("res://assets/ui/hero_title.png")
 var hideouts: Array = []
 var decor: Array = []
 var ninjas: Array = []
+var demo := false          # --demo: gioca da solo (per registrare il video di prova)
+var demo_t := 0.0
 var shurikens: Array = []
 var popups: Array = []
 
@@ -114,6 +121,9 @@ func _ready() -> void:
 	build_fx()
 	build_ui()
 	show_menu()
+	demo = "--demo" in OS.get_cmdline_user_args()
+	if demo:
+		new_game.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -599,6 +609,14 @@ func update_fx(delta: float) -> void:
 
 
 func update_playing(delta: float) -> void:
+	if demo:
+		demo_t -= delta
+		if demo_t <= 0.0 and throw_cd <= 0.0:
+			for n in ninjas:
+				if is_instance_valid(n) and n.is_hittable():
+					throw_shuriken(n.hit_center())
+					demo_t = randf_range(0.7, 1.2)
+					break
 	# Spawn dei ninja
 	spawn_timer -= delta
 	if spawn_timer <= 0.0 and ninjas.size() < max_concurrent():
@@ -697,7 +715,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func throw_shuriken(target: Vector2) -> void:
 	throw_cd = THROW_COOLDOWN
-	throw_anim = 0.25
+	throw_anim = THROW_ANIM
 	var s := Shuriken.new()
 	s.z_index = 100
 	add_child(s)
@@ -763,9 +781,9 @@ func _draw_front() -> void:
 	var p := LAUNCH_POINT
 	front.draw_texture_rect(Fx.soft(), Rect2(p.x - 80, p.y + 26, 160, 40), false, Color(0, 0, 0.05, 0.4))
 	if throw_anim > 0.0:
-		Sprites.draw(front, "guard_throw", int((1.0 - throw_anim / 0.25) * 4.0), p + Vector2(0, 48), GUARD_SCALE, false, Color.WHITE, 7.0)
+		Sprites.draw(front, "guard_throw", mini(THROW_FIRST + int((1.0 - throw_anim / THROW_ANIM) * (THROW_FRAMES - THROW_FIRST)), THROW_FRAMES - 1), p + Vector2(0, 48), GUARD_SCALE, false, Color.WHITE, 7.0)
 	else:
-		Sprites.draw(front, "guard_idle", int(anim_time * 3.0), p + Vector2(0, 48), GUARD_SCALE, false, Color.WHITE, 7.0)
+		Sprites.draw(front, "guard_idle", 0, p + Vector2(0, 48), GUARD_SCALE, false, Color.WHITE, 7.0)
 
 
 # Disegnato sopra a ninja e nascondigli: cuori e punti

@@ -18,7 +18,7 @@ static var _frames: Dictionary = {}
 # Dimensione del fotogramma per ogni sprite (larghezza, altezza, n. fotogrammi)
 const INFO := {
 	"samurai_run": [60, 76, 6], "samurai_jump": [60, 76, 3], "samurai_slash": [60, 76, 4],
-	"samurai_hurt": [60, 76, 2], "guard_idle": [60, 76, 4], "guard_throw": [60, 76, 4],
+	"samurai_hurt": [60, 76, 2], "guard_idle": [60, 76, 1], "guard_throw": [76, 76, 22],
 	"ninja_run": [36, 46, 6], "fast_run": [36, 46, 6], "ninja_idle": [36, 46, 4],
 	"ninja_death": [56, 66, 4], "fast_death": [56, 66, 4],
 	"ninja_attack": [60, 62, 4], "fast_attack": [60, 62, 4],
