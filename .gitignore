@@ -19,3 +19,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Programmi della grafica: anteprime, prove e file intermedi (si rigenerano)
+tools/grafica/**/anteprime/
+tools/grafica/**/export_prova/
+tools/grafica/katana/rembg_*.png
