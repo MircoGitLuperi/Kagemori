@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkif7ujhouk3h"
-path="res://.godot/imported/civilian_walk.png-5eb0d93ad077319febc34bd5b6424aa0.ctex"
+uid="uid://b6larvshoinkq"
+path="res://.godot/imported/Contadino_anziano_camminata.png-8b6ae545bcf22b42201bd9bc3a286e81.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/civilian_walk.png"
-dest_files=["res://.godot/imported/civilian_walk.png-5eb0d93ad077319febc34bd5b6424aa0.ctex"]
+source_file="res://assets/sprites/Contadino_anziano_camminata.png"
+dest_files=["res://.godot/imported/Contadino_anziano_camminata.png-8b6ae545bcf22b42201bd9bc3a286e81.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

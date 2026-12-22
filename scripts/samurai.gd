@@ -26,6 +26,9 @@ const ENEMY_SCALE := 5.6     # a misura d'uomo: la testa arriva all'orizzonte (a
 const K_EN := 12.5           # ingrandimento sprite nemici (46 u logiche -> ~575 px a z = 0)
 const K_RUN := 3.3           # ingrandimento sprite samurai
 const DEATH_TIME := 0.45
+# Civili (sprite dell'utente, 6 fotogrammi di camminata 30x42): uno a caso per ogni civile
+const CIVILIANS := ["Bambino_girandola_camminata", "Contadina_gerla_camminata",
+		"Contadino_anziano_camminata", "Portatore_camminata"]
 const JUMP_TIME := 0.7
 const JUMP_HEIGHT := 130.0
 const TAP_SLOP := 26.0
@@ -732,6 +735,7 @@ func spawn_enemy(v: float, z_extra: float) -> void:
 	var side := 1.0 if randf() < 0.5 else -1.0
 	if randf() < civilian_chance():
 		th.kind = Kind.CIVILIAN
+		th.variant = randi() % CIVILIANS.size()
 		th.lat = side * 3.4
 		th.vlat = -side * randf_range(1.2, 2.0)
 		th.extra = -40.0
@@ -1182,15 +1186,23 @@ func draw_thing(th: Thing) -> void:
 			var col := fog_color(fog(th.z, 1300.0, 3500.0, 0.55))
 			if th.dead_t >= 0.0:
 				var d := mini(int(th.dead_t / DEATH_TIME * 4.0), 3)
-				var nm := "civilian_death" if th.kind == Kind.CIVILIAN else ("fast_death" if th.kind == Kind.FAST else "ninja_death")
 				draw_shadow(pos, s * ENEMY_SCALE, 22.0)
-				Sprites.draw(self, nm, d, pos, s * K_EN * (0.9 if th.kind == Kind.CIVILIAN else 1.0), th.flip, col, 10.0)
+				if th.kind == Kind.CIVILIAN:
+					# civile colpito: cade all'indietro e svanisce (non ha un'animazione propria)
+					var k := clampf(th.dead_t / DEATH_TIME, 0.0, 1.0)
+					var back := 1.0 if th.vlat < 0.0 else -1.0
+					var c2 := col
+					c2.a *= 1.0 - k * k
+					Sprites.draw(self, CIVILIANS[th.variant], 0, pos + Vector2(0, 3.0 * s), s * K_EN * 0.9, th.vlat < 0.0, c2, 0.0, false, back * k * 1.3)
+					return
+				var nm := "fast_death" if th.kind == Kind.FAST else "ninja_death"
+				Sprites.draw(self, nm, d, pos, s * K_EN, th.flip, col, 10.0)
 				return
 			draw_shadow(pos, s * ENEMY_SCALE, 22.0)
 			var fr := int(th.t * 10.0 + th.lat * 3.0)
 			if th.kind == Kind.CIVILIAN:
 				# il civile cammina di lato: guarda dove va
-				Sprites.draw(self, "civilian_walk", fr, pos + Vector2(0, 3.0 * s), s * K_EN * 0.9, th.vlat < 0.0, col)
+				Sprites.draw(self, CIVILIANS[th.variant], fr, pos + Vector2(0, 3.0 * s), s * K_EN * 0.9, th.vlat < 0.0, col)
 			else:
 				if th.atk_t >= 0.0:
 					# fendente: carica (spada alta, trema un filo) -> colpo -> fine -> ritorno

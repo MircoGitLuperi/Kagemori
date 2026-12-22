@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://h6oeysr32dvh"
-path="res://.godot/imported/civilian_death.png-5b35ae89d6f17face8928e65eea992e8.ctex"
+uid="uid://8lmu1f2w3t8t"
+path="res://.godot/imported/Ninja_kimono_fronte.png-e6f69723a0bf1d3b9706ac1bf11779cc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/civilian_death.png"
-dest_files=["res://.godot/imported/civilian_death.png-5b35ae89d6f17face8928e65eea992e8.ctex"]
+source_file="res://assets/sprites/Ninja_kimono_fronte.png"
+dest_files=["res://.godot/imported/Ninja_kimono_fronte.png-e6f69723a0bf1d3b9706ac1bf11779cc.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

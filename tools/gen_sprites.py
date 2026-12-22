@@ -576,8 +576,7 @@ def build(root):
     save("ninja_idle", [sticker(ninja_front(i / 4, "idle", blink=(i == 3))) for i in range(4)])
     save("ninja_death", death_frames(sticker(ninja_front(2 / n, "run"))))
     save("fast_death", death_frames(sticker(ninja_front(2 / n, "run", FAST))))
-    save("civilian_walk", [sticker(civilian_side(i / n)) for i in range(n)])
-    save("civilian_death", death_frames(sticker(civilian_side(0.2))))
+    # civili: ora sono disegni dell'utente (Bambino_girandola, Contadina_gerla, Contadino_anziano, Portatore)
     for nm, fn in (("barrier", barrier), ("log", log), ("pine", pine), ("sakura", sakura), ("torii", torii),
                    ("bush", bush), ("tree", tree), ("wall", wall), ("altar", altar)):
         save(nm, [fn()])
