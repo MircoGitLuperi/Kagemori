@@ -1,0 +1,21 @@
+# Cache e dati generati da Godot (si ricreano aprendo il progetto)
+.godot/
+.import/
+*.translation
+
+# Esportazioni / build
+export/
+build/
+*.apk
+*.aab
+*.exe
+*.pck
+
+# Python
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
