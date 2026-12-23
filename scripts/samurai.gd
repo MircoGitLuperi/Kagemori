@@ -40,8 +40,10 @@ const HAZE := Color(0.80, 0.86, 0.62)   # foschia verde-dorata del bosco
 const WORLD_K := 0.78       # unita' del disegno dell'anteprima -> unita' del gioco
 const TREE_PX := 0.3        # px della texture per unita' del disegno (alberi)
 const FERN_PX := 1.0        # idem per felci e sassi
-const CART_PX := 2.05       # carro e cavallo: 1 px = 1 unita' del disegno, gia' ridotto di CART_K 0.8
-const CART_LEN := 320.0     # distanza cavallo -> carro
+const CALESSE_PX := 1.4     # calesse dell'utente (assets/bosco/calesse_*.png, ../prepara_calesse_ostacoli.py)
+const CALESSE_FPS := 14.0   # fotogrammi al secondo del passo (12 fotogrammi)
+const CART_LEN := 120.0     # profondita' del calesse per l'urto (disegno unico, di fronte)
+const OST_PX := 0.95        # ostacoli dell'utente (assets/bosco/ostacolo_*.png), px -> unita' come s*7 del vecchio tronco
 const CART_EXTRA := 500.0   # velocita' propria del carretto verso di noi
 const FAR_Z := 4300.0
 # Katana in prima persona: perno = punto tra le due mani nell'immagine, posizione e scala a schermo
@@ -192,12 +194,12 @@ func _ready() -> void:
 	for n in tree_names + ["fern_0", "fern_1", "fern_2", "fern_3", "rock"]:
 		bosco[n] = load("res://assets/bosco/%s.png" % n)
 		bosco[n + "_sil"] = load("res://assets/bosco/%s_sil.png" % n)
-	for i in 4:
-		bosco["cart_%d" % i] = load("res://assets/bosco/cart_%d.png" % i)
-		bosco["cart_%d_sil" % i] = load("res://assets/bosco/cart_%d_sil.png" % i)
+	for i in 12:
+		bosco["calesse_%d" % i] = load("res://assets/bosco/calesse_%d.png" % i)
+		bosco["calesse_%d_sil" % i] = load("res://assets/bosco/calesse_%d_sil.png" % i)
 	for i in 8:
-		bosco["horse_%d" % i] = load("res://assets/bosco/horse_%d.png" % i)
-		bosco["horse_%d_sil" % i] = load("res://assets/bosco/horse_%d_sil.png" % i)
+		bosco["ostacolo_%d" % i] = load("res://assets/bosco/ostacolo_%d.png" % i)
+		bosco["ostacolo_%d_sil" % i] = load("res://assets/bosco/ostacolo_%d_sil.png" % i)
 	bosco["canopy"] = load("res://assets/bosco/canopy.png")
 	bosco["background"] = load("res://assets/bosco/background.png")
 	demo = "--demo" in OS.get_cmdline_user_args()
@@ -702,7 +704,7 @@ func update_things(delta: float, v: float) -> void:
 			th.z -= (v + th.extra) * delta
 			th.lat += th.vlat * delta
 		elif k == Kind.CART:
-			# il cavallo e' a th.z, il carro CART_LEN piu' indietro: non si salta, si schiva
+			# il calesse e' a th.z, profondo CART_LEN: non si salta, si schiva
 			th.z -= (v + th.extra) * delta
 			if not th.done and th.z <= CONTACT_Z and th.z + CART_LEN > -30.0 and absf(th.lat - run_lat) < 0.6:
 				th.done = true
@@ -781,7 +783,9 @@ func spawn_obstacles(v: float) -> void:
 		n = 2
 	for i in n:
 		var th := Thing.new()
-		th.kind = Kind.LOG   # nel bosco niente muretti: solo tronchi da saltare
+		th.kind = Kind.LOG   # nel bosco niente muretti: solo ostacoli da saltare (sassi, rami, tronchi)
+		th.variant = randi() % 8
+		th.flip = randf() < 0.5
 		th.lat = float(lanes[i])
 		th.z = CONTACT_Z + v * 2.6
 		things.append(th)
@@ -1114,36 +1118,14 @@ func draw_bosco(name: String, pos: Vector2, scale: float, flip: bool, f: float, 
 
 
 func draw_cart(th: Thing) -> void:
-	var zc: float = th.z + CART_LEN
-	var sh := proj_s(th.z) * CART_PX * WORLD_K
-	var sc := proj_s(zc) * CART_PX * WORLD_K
-	var ph := proj(th.lat, th.z)
-	var pc := proj(th.lat, zc)
+	# calesse disegnato dall'utente: cavallo e carretto di fronte in un solo sprite, 12 fotogrammi del passo
+	var sc := proj_s(th.z) * CALESSE_PX
+	var p := proj(th.lat, th.z)
 	var f := fog(th.z, 1300.0, 3500.0, 0.55)
 	var fade := clampf((FAR_Z - th.z) / 500.0, 0.0, 1.0)
-	var cf := posmod(int(th.t / (TAU / 14.0) * 4.0), 4)
-	var hf := posmod(int(th.t / (TAU / 9.0) * 8.0), 8)
-	var bob := 3.0 * sin(th.t * 14.0) * sc
-	# carro con il mercante (dietro), stanghe e redini, cavallo (davanti)
-	draw_shadow(pc, sc, 120.0)
-	draw_bosco("cart_%d" % cf, pc, sc, false, f, fade, 10.0)
-	var ink := Color(0.07, 0.07, 0.06).lerp(HAZE, f * 0.9)
-	ink.a = fade
-	var wood := Color("#7a5434").lerp(HAZE, f)
-	wood.a = fade
-	var rein := Color("#2a1c14").lerp(HAZE, f)
-	rein.a = fade
-	for sd in [-1.0, 1.0]:
-		var a := pc + Vector2(sd * 55.0 * sc, -100.0 * sc + bob)
-		var b := ph + Vector2(sd * 46.0 * sh, -165.0 * sh)
-		draw_line(a, b, ink, 12.0 * sh)
-		draw_line(a, b, wood, 6.0 * sh)
-	draw_shadow(ph, sh, 110.0)
-	draw_bosco("horse_%d" % hf, ph, sh, false, f, fade, 10.0)
-	for sd in [-1.0, 1.0]:
-		var a2 := pc + Vector2(sd * 20.0 * sc, -318.0 * sc + bob)
-		var b2 := ph + Vector2(sd * 28.0 * sh, -253.0 * sh)
-		draw_line(a2, b2, rein, maxf(1.0, 3.5 * sh))
+	var fr := posmod(int(th.t * CALESSE_FPS), 12)
+	draw_shadow(p, sc * 1.3, 120.0)
+	draw_bosco("calesse_%d" % fr, p, sc, false, f, fade, 6.0)
 
 
 func draw_thing(th: Thing) -> void:
@@ -1229,7 +1211,8 @@ func draw_thing(th: Thing) -> void:
 			Sprites.draw(self, "barrier", 0, pos + Vector2(0, 3.0 * s), s * 7.0, false, fog_color(fog(th.z, 600.0, 3600.0, 0.9)))
 		Kind.LOG:
 			draw_shadow(pos, s * 2.0, 90.0)
-			Sprites.draw(self, "log", 0, pos + Vector2(0, 3.0 * s), s * 7.0, false, fog_color(fog(th.z, 600.0, 3600.0, 0.9)))
+			var fade := clampf((FAR_Z - th.z) / 500.0, 0.0, 1.0)
+			draw_bosco("ostacolo_%d" % th.variant, pos + Vector2(0, 3.0 * s), s * OST_PX, th.flip, fog(th.z, 600.0, 3600.0, 0.9), fade, 6.0)
 		Kind.PINE:
 			Sprites.draw(self, "sakura" if th.variant == 1 else "pine", 0, pos + Vector2(0, 3.0 * s), s * 3.8, false, fog_color(fog(th.z, 400.0, 3200.0, 0.92)))
 		Kind.LANTERN:
