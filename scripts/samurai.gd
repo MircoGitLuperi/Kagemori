@@ -75,6 +75,23 @@ const DOUBLE_TAP := 0.3           # secondi massimi tra i due tocchi
 const CIVILIAN_HIT_K := 0.3       # i civili si colpiscono solo se il taglio li attraversa in pieno            # passo di corsa: sin(run_t * PI * RUN_CYCLE), un ciclo = due passi
 
 enum State { INTRO, PLAYING, GAME_OVER }
+# Duello dopo una caduta: inciampi in un ostacolo, cadi, ti volti e due ninja ti spingono le spade
+# contro la tua. Tocca piu' in fretta che puoi: chi riempie prima la barra vince, poi si torna a correre.
+enum Duel { NONE, FALL, TURN, RUSH, LOCK, WIN, LOSE, BACK }
+const D_FALL := 0.55              # caduta in avanti
+const D_TURN := 0.55              # ti rialzi in ginocchio e ti volti di scatto
+const D_RUSH := 0.65              # i due ninja ti piombano addosso
+const D_END := 0.75               # vittoria (li respingi) o sconfitta (ti colpiscono)
+const D_BACK := 0.5               # ti volti di nuovo e riparti
+const DUEL_TAPS := 16             # tocchi per riempire la tua barra
+# Scena del duello disegnata dall'utente ("Duello di katane tra ninja volanti"), divisa in strati da
+# tools/grafica/duello/prepara_duello.py. Coordinate in px della tela degli strati (1031 x 1173).
+const DL_K := 0.93                          # scala sullo schermo
+const DL_ORIGIN := Vector2(-120.0, 300.0)   # dove va l'angolo in alto a sinistra della tela
+const DL_GRIP := Vector2(968.0, 570.0)      # la tua mano destra sull'impugnatura (perno del fendente)
+const DL_TIP := Vector2(0.0, 455.0)         # la lama esce dal bordo sinistro qui
+const DL_CONTACT := [Vector2(424.0, 442.0), Vector2(611.0, 474.0)]   # dove le loro lame premono (sx, dx)
+const DL_BODY := [Vector2(248.0, 248.0), Vector2(818.0, 248.0)]      # centro dei due ninja
 enum Kind { NINJA, FAST, CIVILIAN, BARRIER, LOG, CART, PINE, LANTERN, TORII, TREE, FERN, SUN, LEAF }
 
 const INTRO_PAGES := [
@@ -162,6 +179,17 @@ var smoke_puffs: Array = []
 var last_tap_time := -10.0
 var last_tap_pos := Vector2.ZERO
 var lane_before_tap := 0
+var duel: Duel = Duel.NONE
+var duel_t := 0.0
+var duel_me := 0.0              # la tua barra (0..1): sale a ogni tocco
+var duel_them := 0.0            # la barra dei ninja: sale da sola
+var duel_push := 0.0            # chi sta vincendo (-1 i ninja .. 1 tu), smussato
+var duel_kick := 0.0            # sobbalzo della lama a ogni tocco
+var duel_behind := false        # ti sei voltato: non si vede cio' che c'e' davanti
+var duel_fast := false          # uno dei due ninja e' rosso (veloce)
+var demo_fall_done := false
+var duel_tex: Dictionary = {}   # strati della scena del duello (tools/grafica/duello/prepara_duello.py)
+var demo_tap_acc := 0.0
 
 var things: Array = []
 var effects: Array = []
@@ -190,6 +218,8 @@ func _ready() -> void:
 	for n in ["sky", "clouds", "mountains_far", "hills_pagoda", "treeline"]:
 		bg[n] = load("res://assets/ch2/%s.png" % n)
 	katana_tex = load("res://assets/sprites/katana_corsa_dx.png")
+	for nm in ["duello_ninja_sx", "duello_ninja_dx", "duello_katana", "duello_mano"]:
+		duel_tex[nm] = load("res://assets/sprites/%s.png" % nm)
 	hand_tex = load("res://assets/sprites/mano_sx.png")
 	for n in tree_names + ["fern_0", "fern_1", "fern_2", "fern_3", "rock"]:
 		bosco[n] = load("res://assets/bosco/%s.png" % n)
@@ -278,17 +308,7 @@ func build_atmosphere() -> void:
 
 
 func _draw_lights() -> void:
-	# chiazze di sole sul sentiero
-	for th in things:
-		if th.kind != Kind.SUN or th.z < -200.0 or th.z > 3200.0:
-			continue
-		var s := proj_s(th.z)
-		var pos := proj(th.lat, th.z)
-		var near := 1.0 - fog(th.z, 400.0, 2800.0, 1.0)
-		var rx: float = th.extra * LANE_W * s
-		lights.draw_set_transform(pos, 0.0, Vector2(1.0, 0.28))
-		lights.draw_texture_rect(Fx.soft(), Rect2(-rx, -rx, rx * 2.0, rx * 2.0), false, Color(1.0, 0.9, 0.5, 0.42 * near))
-		lights.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# (le chiazze di sole sul sentiero sono in draw_sun_patches: stanno sul terreno, sotto a tutto il resto)
 	# raggi di luce obliqui che filtrano dalle chiome
 	var shafts := [[130.0, 0.16, 70.0], [300.0, 0.12, 40.0], [470.0, 0.18, 90.0], [610.0, 0.1, 50.0], [40.0, 0.08, 35.0]]
 	for i in shafts.size():
@@ -460,6 +480,7 @@ func new_game() -> void:
 	bomb_t = -1.0
 	smoke_t = -1.0
 	smoke_puffs.clear()
+	end_duel()
 	prefill_scenery()
 	state = State.PLAYING
 	msg_label.visible = false
@@ -568,15 +589,16 @@ func _process(delta: float) -> void:
 			swing_t = -1.0
 	# passi della corsa: la testa scende a ogni appoggio (fermo nel salto)
 	var bob_target := 0.0
-	if state == State.PLAYING and jump_t < 0.0:
+	if state == State.PLAYING and jump_t < 0.0 and duel == Duel.NONE:
 		bob_target = 18.0 * absf(sin(run_t * PI * RUN_CYCLE))
 	head_bob = lerpf(head_bob, bob_target, minf(delta * 28.0, 1.0))
 	# fuga: il corpo ondeggia di lato a ogni passo e la testa si inclina un po'
 	var sway_target := 0.0
-	if state == State.PLAYING and jump_t < 0.0:
+	if state == State.PLAYING and jump_t < 0.0 and duel == Duel.NONE:
 		sway_target = sin(run_t * PI * RUN_CYCLE)
 	run_sway = lerpf(run_sway, sway_target, minf(delta * 18.0, 1.0))
 	camera.rotation = 0.016 * run_sway + 0.004 * sin(clock * 23.0) * absf(run_sway)
+	duel_camera()
 	for sl in speed_lines:
 		sl["r"] += delta * sl["v"]
 		if sl["r"] > 1.0:
@@ -614,6 +636,9 @@ func _process(delta: float) -> void:
 
 
 func update_playing(delta: float) -> void:
+	if duel != Duel.NONE:
+		update_duel(delta)
+		return
 	var v := scroll_speed()
 	if demo:
 		demo_ai(delta, v)
@@ -714,7 +739,7 @@ func update_things(delta: float, v: float) -> void:
 			if not th.done and th.z <= CONTACT_Z and th.z > -30.0 and absf(th.lat - run_lat) < 0.6:
 				if not (k == Kind.LOG and jump_h > 55.0):
 					th.done = true
-					lose_life(proj(th.lat, th.z) + Vector2(0, -80), "Ahi!")
+					start_duel()
 		else:
 			th.z -= v * delta
 		if th.z > (-140.0 - CART_LEN if k == Kind.CART else -140.0) and absf(th.lat) < 7.0:
@@ -813,6 +838,16 @@ func tap(p: Vector2) -> void:
 
 func _input(event: InputEvent) -> void:
 	if state != State.PLAYING:
+		return
+	if duel != Duel.NONE:
+		# nel duello conta solo quanto in fretta tocchi (schermo o qualsiasi tasto)
+		# (il tocco sullo schermo arriva come clic del mouse: non si conta due volte)
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			duel_tap()
+		elif event is InputEventKey and event.pressed and not event.echo:
+			duel_tap()
+		press_down = false
+		slashing = false
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc: int = event.keycode
@@ -980,21 +1015,30 @@ func save_high_score() -> void:
 # ------------------------- DISEGNO -------------------------
 
 func _draw() -> void:
-	draw_background()
-	draw_ground()
+	if duel_behind:
+		draw_sky_view()   # sei a terra sulla schiena: guardi in su
+	else:
+		draw_background()
+		draw_ground()
+		draw_sun_patches()
 
-	# Oggetti lontani -> vicini; in prima persona il samurai non si vede, solo braccia e katana
-	var sorted: Array = things.duplicate()
-	sorted.sort_custom(func(a, b): return a.z > b.z)
-	for th in sorted:
-		draw_thing(th)
-	# fronde in primo piano in cima allo schermo, mosse dal vento
-	var sway := sin(TAU * clock / 3.0) * 6.0
-	draw_texture_rect(bosco["canopy"], Rect2(-20 + sway - run_lat * 12.0, -30 - jump_h * 0.25, 760, 420), false)
+		# Oggetti lontani -> vicini; in prima persona il samurai non si vede, solo braccia e katana
+		var sorted: Array = things.duplicate()
+		sorted.sort_custom(func(a, b): return a.z > b.z)
+		for th in sorted:
+			draw_thing(th)
+		if duel != Duel.NONE:
+			# sotto lo schermo (la caduta guarda in basso): ancora sentiero
+			draw_rect(Rect2(-120, H - 4, W + 240, 900), Color("#8a6640"))
+		# fronde in primo piano in cima allo schermo, mosse dal vento
+		var sway := sin(TAU * clock / 3.0) * 6.0
+		draw_texture_rect(bosco["canopy"], Rect2(-20 + sway - run_lat * 12.0, -30 - jump_h * 0.25, 760, 420), false)
+	draw_duel_ninjas()
 	draw_smoke()
 	draw_speed_lines()
 	draw_katana()
 	draw_bomb()
+	draw_duel_overlay()
 
 	# Scia della spada
 	for i in range(1, trail.size()):
@@ -1042,6 +1086,7 @@ func _draw() -> void:
 	if state == State.PLAYING:
 		for i in BOMBS_MAX:
 			draw_bomb_icon(Vector2(44 + i * 44, 190), 15.0, i < bombs)
+	draw_duel_hud()
 	if flash > 0.0:
 		draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(1, 0.1, 0.1, 0.35 * flash * Juice.flash_scale()))
 
@@ -1087,6 +1132,21 @@ func draw_ground() -> void:
 	# bagliore all'orizzonte, in fondo al sentiero
 	for i in 8:
 		draw_rect(Rect2(-60, HY - 14.0 + i * 6.0, W + 120, 6.0), Color(1.0, 0.95, 0.72, 0.45 - absf(i - 3.0) * 0.1))
+
+
+# Chiazze di sole sul sentiero: disegnate subito dopo il terreno, cosi' restano sotto a
+# ninja, civili, ostacoli, calesse e katana (prima erano nello strato delle luci, sopra a tutto).
+func draw_sun_patches() -> void:
+	for th in things:
+		if th.kind != Kind.SUN or th.z < -200.0 or th.z > 3200.0:
+			continue
+		var s := proj_s(th.z)
+		var pos := proj(th.lat, th.z)
+		var near := 1.0 - fog(th.z, 400.0, 2800.0, 1.0)
+		var rx: float = th.extra * LANE_W * s
+		draw_set_transform(pos, 0.0, Vector2(1.0, 0.28))
+		draw_texture_rect(Fx.soft(), Rect2(-rx, -rx, rx * 2.0, rx * 2.0), false, Color(1.0, 0.93, 0.62, 0.38 * near))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # Ombra morbida e allungata verso di noi: il sole del tramonto e' davanti, all'orizzonte.
@@ -1227,7 +1287,7 @@ func ease_out(k: float) -> float:
 
 # Righe di velocita': partono dal punto di fuga e corrono verso i bordi (sensazione di fuga).
 func draw_speed_lines() -> void:
-	if state != State.PLAYING:
+	if state != State.PLAYING or duel != Duel.NONE:
 		return
 	var c := Vector2(CX, HY + 40.0)
 	for sl in speed_lines:
@@ -1272,6 +1332,9 @@ func swing_pose(t: float) -> Array:
 # a ritmo coi passi; il braccio destro con la katana fa il movimento opposto.
 # Fendente: carica, colpo secco con copie sfumate della lama e scia della punta.
 func draw_katana() -> void:
+	if duel != Duel.NONE:
+		draw_duel_katana()
+		return
 	var step := sin(run_t * PI * RUN_CYCLE)     # un ciclo ogni due passi (sinistro + destro)
 	var blink := hurt_t > 0.0 and int(hurt_t * 20.0) % 2 == 0
 	var col := Color(1, 1, 1, 0.6 if blink else 1.0)
@@ -1454,6 +1517,414 @@ func draw_bomb_icon(c: Vector2, r: float, full: bool, rot: float = -0.5) -> void
 	draw_circle(f1, r * 0.11, Color(1.0, 1.0, 0.8))
 
 
+
+# ------------------------- DUELLO DOPO UNA CADUTA -------------------------
+
+func start_duel() -> void:
+	if hurt_t > 0.0 or smoke_active():
+		return
+	duel = Duel.FALL
+	duel_t = 0.0
+	duel_me = 0.0
+	duel_them = 0.0
+	duel_push = 0.0
+	duel_kick = 0.0
+	duel_behind = false
+	duel_fast = stage >= 2 and randf() < 0.5
+	jump_t = -1.0
+	jump_h = 0.0
+	swing_t = -1.0
+	press_down = false
+	slashing = false
+	trail.clear()
+	demo_swipe = {}
+	demo_tap_acc = 0.0
+	combo = 0
+	camera.add_trauma(0.45)
+	effects.append({"type": "text", "pos": Vector2(CX - 40, 640), "text": "Inciampato!", "col": Color(1, 0.85, 0.4), "t": 0.0})
+	update_hud()
+
+
+func end_duel() -> void:
+	duel = Duel.NONE
+	duel_behind = false
+	if camera:
+		camera.position = Vector2(W, H) * 0.5
+
+
+# Barra dei ninja: piu' si va avanti, piu' in fretta si riempie
+func duel_enemy_time() -> float:
+	return maxf(2.6, 4.2 - 0.15 * float(stage - 1))
+
+
+func duel_tap() -> void:
+	if duel != Duel.LOCK:
+		return
+	duel_me = minf(duel_me + 1.0 / DUEL_TAPS, 1.0)
+	duel_kick = 1.0
+	camera.add_trauma(0.14)
+	var pts := duel_contacts()
+	Fx.hit(self, pts[randi() % 2], 0.6)
+
+
+func update_duel(delta: float) -> void:
+	duel_t += delta
+	duel_kick = maxf(duel_kick - delta * 6.0, 0.0)
+	match duel:
+		Duel.FALL:
+			if duel_t >= D_FALL:
+				camera.add_trauma(0.6)
+				Fx.dust(self, Vector2(CX, 1150), 1.4)
+				next_duel(Duel.TURN)
+		Duel.TURN:
+			if duel_t >= D_TURN * 0.5:
+				duel_behind = true
+			if duel_t >= D_TURN:
+				next_duel(Duel.RUSH)
+		Duel.RUSH:
+			if duel_t >= D_RUSH:
+				camera.add_trauma(0.5)
+				for pt in duel_contacts():
+					Fx.hit(self, pt, 1.0)
+				next_duel(Duel.LOCK)
+		Duel.LOCK:
+			if demo:
+				demo_tap_acc += delta * (2.5 if "--perdi" in OS.get_cmdline_user_args() else 8.5)   # --perdi: prova della sconfitta
+				while demo_tap_acc >= 1.0:
+					demo_tap_acc -= 1.0
+					duel_tap()
+			duel_them = minf(duel_them + delta / duel_enemy_time(), 1.0)
+			duel_push = lerpf(duel_push, clampf((duel_me - duel_them) * 2.0, -1.0, 1.0), minf(delta * 8.0, 1.0))
+			if duel_me >= 1.0:
+				# vinci: la tua lama spinge via le loro e un fendente li uccide tutti e due
+				kills += 2
+				score += 100
+				combo = 0
+				camera.add_trauma(0.8)
+				Juice.hit_stop(0.06)
+				for i in 2:
+					var body: Vector2 = DL_ORIGIN + (DL_BODY[i] as Vector2) * DL_K
+					add_burst(body, Color("#c43b3b"))
+					add_burst(body + Vector2(0, 60), Color("#2a2a40"))
+					Fx.slash(self, body, Vector2(-1, -0.45).normalized(), 1.6, 1.4)
+				effects.append({"type": "text", "pos": Vector2(CX - 70, 560), "text": "Uccisi! +100", "col": Color(1, 0.9, 0.3), "t": 0.0})
+				next_duel(Duel.WIN)
+			elif duel_them >= 1.0:
+				# ti sopraffanno: le loro lame passano
+				effects.append({"type": "gash", "t": 0.0, "col": Color.RED})
+				hurt_t = 0.0
+				lose_life(Vector2(CX, 640), "Sopraffatto!")
+				next_duel(Duel.LOSE)
+			update_hud()
+		Duel.WIN, Duel.LOSE:
+			if duel_t >= D_END:
+				if lives <= 0:
+					end_duel()
+					game_over()
+					return
+				next_duel(Duel.BACK)
+		Duel.BACK:
+			if duel_t >= D_BACK * 0.5 and duel_behind:
+				duel_behind = false
+				# riparti con un po' di strada libera davanti
+				things = things.filter(func(th): return th.kind >= Kind.PINE or th.z > 1100.0)
+				obstacle_timer = maxf(obstacle_timer, 1.2)
+				spawn_timer = maxf(spawn_timer, 0.8)
+			if duel_t >= D_BACK:
+				end_duel()
+				hurt_t = maxf(hurt_t, 0.5)
+
+
+func next_duel(d: Duel) -> void:
+	duel = d
+	duel_t = 0.0
+
+
+# Vista da terra, sulla schiena: il cielo tra le chiome, i tronchi che salgono verso il centro
+# (lo zenit) e corone di foglie tutt'intorno.
+const SKY_C := Vector2(360.0, 430.0)
+var sky_trunks: Array = []
+var sky_leaves: Array = []
+
+func build_sky() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var n := 9
+	for i in n:
+		var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / n + 0.2
+		sky_trunks.append({"a": a, "w": rng.randf_range(170.0, 260.0), "c": rng.randi_range(0, 2)})
+	for i in 150:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(250.0, 640.0)
+		sky_leaves.append({"a": a, "r": r, "s": rng.randf_range(22.0, 50.0) * (0.6 + r / 640.0),
+				"c": rng.randi_range(0, 3), "ph": rng.randf() * TAU})
+
+
+func draw_sky_view() -> void:
+	if sky_trunks.is_empty():
+		build_sky()
+	var ink := Color(0.07, 0.07, 0.06)
+	draw_rect(Rect2(-200, -200, W + 400, H + 1200), Color("#c9dd9a"))
+	var glow := 900.0
+	draw_texture_rect(Fx.soft(), Rect2(SKY_C - Vector2(glow, glow), Vector2(glow, glow) * 2.0), false, Color(1.0, 0.98, 0.84, 1.0))
+	var sw := 0.015 * sin(clock * 0.9)          # le chiome ondeggiano piano
+	var barks := [Color("#6e4b2e"), Color("#5c3d25"), Color("#7a5636")]
+	for tr in sky_trunks:
+		var a: float = tr["a"] + sw
+		var d := Vector2.from_angle(a)
+		var nrm := Vector2(-d.y, d.x)
+		var w_out: float = tr["w"]
+		var p_out := SKY_C + d * 1500.0
+		var p_in := SKY_C + d * 210.0
+		var poly := PackedVector2Array([p_out + nrm * w_out * 0.5, p_in + nrm * 14.0, p_in - nrm * 14.0, p_out - nrm * w_out * 0.5])
+		var big := PackedVector2Array([p_out + nrm * (w_out * 0.5 + 7.0), p_in + nrm * 19.0, p_in - nrm * 19.0, p_out - nrm * (w_out * 0.5 + 7.0)])
+		draw_colored_polygon(big, ink)
+		draw_colored_polygon(poly, barks[tr["c"]])
+		# lato in ombra e venature della corteccia
+		var half := PackedVector2Array([p_out + nrm * w_out * 0.5, p_in + nrm * 14.0, p_in, p_out + nrm * w_out * 0.12])
+		draw_colored_polygon(half, Color(0, 0, 0, 0.18))
+		for j in 3:
+			var o := (j - 1) * 0.22
+			draw_line(p_in + nrm * 14.0 * o, p_out + nrm * w_out * o, Color(0.2, 0.12, 0.06, 0.5), 3.0)
+	var greens := [Color("#3e6a2c"), Color("#4f7d33"), Color("#62923d"), Color("#2f5523")]
+	for pass_i in 2:
+		for lf in sky_leaves:
+			var a2: float = lf["a"] + sw * 1.5
+			var p: Vector2 = SKY_C + Vector2.from_angle(a2) * float(lf["r"]) + Vector2(sin(clock * 1.3 + lf["ph"]), 0.0) * 4.0
+			var r2: float = lf["s"]
+			if pass_i == 0:
+				draw_circle(p, r2 + 6.0, ink)
+			else:
+				draw_circle(p, r2, greens[lf["c"]])
+				draw_circle(p + Vector2(-r2 * 0.25, -r2 * 0.25), r2 * 0.45, Color(1, 1, 0.8, 0.12))
+	# luce che filtra al centro
+	draw_texture_rect(Fx.soft(), Rect2(SKY_C - Vector2(220, 220), Vector2(440, 440)), false, Color(1, 1, 0.9, 0.55))
+
+
+# Telecamera del duello: cadi in avanti (lo sguardo va a terra e si inclina), ti volti di scatto,
+# resti piu' basso (in ginocchio) e poi ti rivolti per ripartire.
+func duel_camera() -> void:
+	if camera == null:
+		return
+	if duel == Duel.NONE:
+		camera.position = Vector2(W, H) * 0.5
+		return
+	var off := Vector2.ZERO
+	var rot := 0.0
+	match duel:
+		Duel.FALL:
+			var k := pow(clampf(duel_t / D_FALL, 0.0, 1.0), 2.0)
+			off = Vector2(30.0 * k, 230.0 * k)
+			rot = 0.3 * k
+		Duel.TURN:
+			var k := clampf(duel_t / D_TURN, 0.0, 1.0)
+			off = Vector2(whip_x(k), lerpf(230.0, 0.0, smoothstep(0.0, 1.0, k)))
+			rot = lerpf(0.3, 0.0, smoothstep(0.0, 1.0, k))
+		Duel.LOCK:
+			rot = 0.006 * sin(clock * 37.0) * (0.5 + 0.5 * absf(duel_push))
+		Duel.BACK:
+			var k := clampf(duel_t / D_BACK, 0.0, 1.0)
+			off = Vector2(whip_x(k), 0.0)
+	camera.position = Vector2(W, H) * 0.5 + off
+	camera.rotation += rot
+
+
+# Spostamento orizzontale del giro di scatto: va via da un lato e rientra dall'altro
+func whip_x(k: float) -> float:
+	if k < 0.5:
+		return 60.0 * pow(k / 0.5, 2.0)
+	return -60.0 * pow(1.0 - (k - 0.5) / 0.5, 2.0)
+
+
+# Uno strato della scena del duello: `pivot` (px della tela) finisce in DL_ORIGIN + pivot*DL_K + off,
+# scalato di sc e ruotato di rot attorno a se'.
+func draw_duel_layer(name: String, pivot: Vector2, off: Vector2, sc: float, rot: float, col: Color) -> void:
+	draw_set_transform(DL_ORIGIN + pivot * DL_K + off, rot, Vector2.ONE * DL_K * sc)
+	draw_texture(duel_tex[name], -pivot, col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# Spostamento, scala e rotazione di un ninja (i: 0 sinistra, 1 destra), attorno al punto in cui
+# la sua lama preme sulla tua. Se vinci tu arretrano, se vincono loro ti vengono addosso.
+func duel_ninja_pose(i: int) -> Array:
+	var sd := -1.0 if i == 0 else 1.0
+	var off := Vector2(sd * duel_push * 26.0, -duel_push * 22.0)
+	var sc := 1.0 - duel_push * 0.07
+	var rot := 0.0
+	if duel == Duel.LOCK:
+		off += Vector2(sin(clock * 41.0 + i), cos(clock * 37.0 + i)) * 3.0
+	elif duel == Duel.RUSH:
+		# piombano in volo dall'alto, dai due lati
+		var k := ease_out(clampf(duel_t / D_RUSH, 0.0, 1.0))
+		off = Vector2(sd * 650.0, -750.0).lerp(off, k)
+		sc = lerpf(0.45, sc, k)
+		rot = sd * -0.5 * (1.0 - k)
+	elif duel == Duel.WIN:
+		var k := clampf(duel_t / D_END, 0.0, 1.0)
+		off += Vector2(sd * 90.0, -60.0) * ease_out(k)
+		rot = sd * 0.25 * ease_out(k)
+	elif duel == Duel.LOSE:
+		var k := ease_out(clampf(duel_t / 0.3, 0.0, 1.0))
+		off += Vector2(-sd * 30.0, 120.0) * k        # le lame affondano
+		sc *= 1.0 + 0.35 * k
+	return [off, sc, rot]
+
+
+# Punti dove le lame dei ninja premono sulla tua (sullo schermo)
+func duel_contacts() -> Array:
+	var out: Array = []
+	for i in 2:
+		out.append(DL_ORIGIN + (DL_CONTACT[i] as Vector2) * DL_K + (duel_ninja_pose(i)[0] as Vector2))
+	return out
+
+
+# La tua katana (strato): spostamento e rotazione attorno all'impugnatura
+func duel_katana_layer() -> Array:
+	var off := Vector2(0.0, -duel_push * 22.0 - duel_kick * 14.0)
+	var rot := -duel_push * 0.02
+	var col := Color.WHITE
+	match duel:
+		Duel.LOCK:
+			off += Vector2(sin(clock * 53.0), cos(clock * 47.0)) * (2.0 + 3.0 * absf(duel_push))
+		Duel.RUSH:
+			var k := smoothstep(0.0, 1.0, clampf(duel_t / (D_RUSH * 0.7), 0.0, 1.0))
+			off = Vector2(80.0, 700.0).lerp(off, k)
+			rot = lerpf(-0.4, rot, k)
+		Duel.WIN:
+			# fendente: la punta sale e spazza via tutti e due
+			var k := clampf(duel_t / 0.16, 0.0, 1.0)
+			rot = 1.25 * ease_out_back(k)
+			off = Vector2(-30.0, -40.0) * ease_out(k)
+			col.a = 1.0 - smoothstep(0.45, 0.75, duel_t / D_END)
+		Duel.LOSE:
+			var k := ease_out(clampf(duel_t / 0.25, 0.0, 1.0))
+			off += Vector2(30.0, 230.0) * k
+			rot = -0.2 * k
+			col = Color(1, 1, 1, (0.6 if int(duel_t * 20.0) % 2 == 0 else 1.0) * (1.0 - smoothstep(0.5, 1.0, duel_t / D_END)))
+	return [off, rot, col]
+
+
+func draw_duel_katana() -> void:
+	var rest_pos := FP_OFF + KATANA_GRIP * FP_K
+	match duel:
+		Duel.FALL:
+			var k := pow(clampf(duel_t / D_FALL, 0.0, 1.0), 2.0)
+			draw_set_transform(rest_pos + Vector2(60.0 * k, 900.0 * k), KATANA_REST + 0.6 * k, Vector2.ONE * FP_K)
+			draw_texture(katana_tex, -(KATANA_GRIP + KATANA_ORIGIN))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
+		Duel.TURN:
+			return
+		Duel.BACK:
+			var k := clampf(duel_t / D_BACK, 0.0, 1.0)
+			if k < 0.5:
+				return
+			draw_set_transform(rest_pos + Vector2(0.0, 600.0 * (1.0 - smoothstep(0.5, 1.0, k))), KATANA_REST, Vector2.ONE * FP_K)
+			draw_texture(katana_tex, -(KATANA_GRIP + KATANA_ORIGIN))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			return
+	var kl: Array = duel_katana_layer()
+	var off: Vector2 = kl[0]
+	var rot: float = kl[1]
+	var col: Color = kl[2]
+	# mano sinistra aperta: segue la katana, nel fendente si toglie di mezzo
+	var hoff := off * 0.6
+	if duel == Duel.WIN:
+		hoff = Vector2(-80.0, 600.0) * ease_out(clampf(duel_t / 0.3, 0.0, 1.0))
+	elif duel == Duel.LOSE:
+		hoff = off
+	draw_duel_layer("duello_mano", Vector2(330.0, 950.0), hoff, 1.0, 0.0, col)
+	if duel == Duel.WIN and duel_t < 0.22:
+		# scia della punta nel fendente
+		var pts := PackedVector2Array()
+		for i in 10:
+			var kk := ease_out_back(clampf((duel_t - i * 0.012) / 0.16, 0.0, 1.0))
+			var g := DL_ORIGIN + DL_GRIP * DL_K + Vector2(-30.0, -40.0) * kk
+			pts.append(g + ((DL_TIP - DL_GRIP) * DL_K).rotated(1.25 * kk))
+		for i in range(1, pts.size()):
+			var f := 1.0 - float(i) / pts.size()
+			draw_line(pts[i - 1], pts[i], Color(1, 1, 1, 0.9 * f), 8.0 + 40.0 * f)
+	draw_duel_layer("duello_katana", DL_GRIP, off, 1.0, rot, col)
+	if duel == Duel.LOCK or (duel == Duel.RUSH and duel_t > D_RUSH * 0.8):
+		# scintille dove le lame si toccano
+		for pt in duel_contacts():
+			var n := 3 + int(duel_kick * 5.0)
+			for i in n:
+				var a := randf() * TAU
+				var ln := randf_range(10.0, 34.0) * (1.0 + duel_kick)
+				draw_line(pt, pt + Vector2.from_angle(a) * ln, Color(1.0, 0.92, 0.55, randf_range(0.5, 1.0)), randf_range(2.0, 4.0))
+			draw_circle(pt, 9.0 + 8.0 * duel_kick, Color(1.0, 1.0, 0.85, 0.85))
+
+
+# I due ninja volanti del disegno: piombano dall'alto, spingono le lame sulla tua,
+# poi il fendente li uccide (lampo bianco, sangue, spariscono) oppure le loro lame affondano.
+func draw_duel_ninjas() -> void:
+	if duel != Duel.RUSH and duel != Duel.LOCK and duel != Duel.WIN and duel != Duel.LOSE:
+		return
+	for i in 2:
+		var pose: Array = duel_ninja_pose(i)
+		var col := Color.WHITE
+		if duel == Duel.WIN:
+			var k := clampf(duel_t / D_END, 0.0, 1.0)
+			col.a = 1.0 - smoothstep(0.12, 0.55, k)
+			if duel_t < 0.14:
+				col = Color(3.0, 3.0, 3.0, 1.0)     # lampo bianco del colpo
+		elif duel == Duel.LOSE:
+			col.a = 1.0 - smoothstep(0.5, 1.0, duel_t / D_END)
+		draw_duel_layer("duello_ninja_sx" if i == 0 else "duello_ninja_dx", DL_CONTACT[i], pose[0], pose[1], pose[2], col)
+
+
+# Giro di scatto: lo schermo si scurisce con strisce orizzontali (effetto mosso)
+func draw_duel_overlay() -> void:
+	var a := 0.0
+	if duel == Duel.TURN:
+		a = sin(PI * clampf(duel_t / D_TURN, 0.0, 1.0))
+	elif duel == Duel.BACK:
+		a = sin(PI * clampf(duel_t / D_BACK, 0.0, 1.0))
+	elif duel == Duel.FALL:
+		a = 0.55 * smoothstep(0.6, 1.0, duel_t / D_FALL)
+	if a <= 0.01:
+		return
+	draw_rect(Rect2(-200, -200, W + 400, H + 1200), Color(0.10, 0.11, 0.07, 0.88 * a))
+	if duel != Duel.FALL:
+		for i in 26:
+			var y := randf_range(-100.0, H + 300.0)
+			var x := randf_range(-200.0, W)
+			draw_line(Vector2(x, y), Vector2(x + randf_range(200.0, 600.0), y), Color(0.95, 0.92, 0.7, 0.25 * a), randf_range(2.0, 7.0))
+
+
+# Le due barre del duello: la tua (oro) e quella dei ninja (rossa)
+func draw_duel_hud() -> void:
+	if duel != Duel.LOCK and duel != Duel.RUSH:
+		return
+	var font := ThemeDB.fallback_font
+	var base := Vector2(80.0, 250.0)
+	var bw := W - 160.0
+	var show := 1.0 if duel == Duel.LOCK else clampf((duel_t - D_RUSH * 0.6) / (D_RUSH * 0.4), 0.0, 1.0)
+	if show <= 0.0:
+		return
+	var pulse := 1.0 + 0.08 * sin(clock * 14.0)
+	var title := "TOCCA VELOCE!"
+	var fs := int(52.0 * pulse)
+	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(font, Vector2(CX - tw * 0.5, base.y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 10, Color(0, 0, 0, 0.8 * show))
+	draw_string(font, Vector2(CX - tw * 0.5, base.y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.6, show))
+	var rows: Array = [["TU", duel_me, Color("#f2c94c")], ["NINJA", duel_them, Color("#d63a3a")]]
+	for i in 2:
+		var y := base.y + 34.0 + i * 62.0
+		var r := Rect2(base.x + 110.0, y, bw - 110.0, 40.0)
+		draw_string_outline(font, Vector2(base.x, y + 32.0), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, 8, Color(0, 0, 0, 0.8 * show))
+		draw_string(font, Vector2(base.x, y + 32.0), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1, 1, 1, show))
+		draw_rect(r.grow(5.0), Color(0, 0, 0, 0.65 * show))
+		var fill: float = rows[i][1]
+		var c: Color = rows[i][2]
+		c.a = show
+		draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), c)
+		if i == 0 and duel_kick > 0.0:
+			draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), Color(1, 1, 1, 0.5 * duel_kick))
+		draw_rect(r.grow(5.0), Color(1, 1, 1, 0.9 * show), false, 3.0)
+
+
 # ------------------------- DEMO (solo per registrare il video di prova) -------------------------
 # Gioca da solo: schiva barriere e carretti, salta i tronchi, taglia i ninja con uno "slide".
 func demo_ai(delta: float, v: float) -> void:
@@ -1471,7 +1942,11 @@ func demo_ai(delta: float, v: float) -> void:
 		elif th.kind == Kind.LOG:
 			var t_hit2: float = (th.z - CONTACT_Z) / v
 			if lane == target_lane and t_hit2 > 0.0 and t_hit2 < 0.2:
-				do_jump()
+				if not demo_fall_done and distance > 25.0 and hurt_t <= 0.0 and not smoke_active():
+					demo_fall_done = true
+					th.spare = true      # questo lo prende in pieno: per mostrare il duello
+				if not th.spare:
+					do_jump()
 	if danger[target_lane] > 0.0:
 		for cand in [target_lane - 1, target_lane + 1, target_lane - 2, target_lane + 2]:
 			if cand >= -1 and cand <= 1 and danger[cand] == 0.0:

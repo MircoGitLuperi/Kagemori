@@ -24,3 +24,5 @@ desktop.ini
 tools/grafica/**/anteprime/
 tools/grafica/**/export_prova/
 tools/grafica/katana/rembg_*.png
+tools/grafica/duello/rembg_*.png
+tools/grafica/duello/anteprima_*.png
