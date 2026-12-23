@@ -218,7 +218,7 @@ func _ready() -> void:
 	for n in ["sky", "clouds", "mountains_far", "hills_pagoda", "treeline"]:
 		bg[n] = load("res://assets/ch2/%s.png" % n)
 	katana_tex = load("res://assets/sprites/katana_corsa_dx.png")
-	for nm in ["duello_ninja_sx", "duello_ninja_dx", "duello_katana", "duello_mano"]:
+	for nm in ["duello_ninja_sx", "duello_ninja_dx", "duello_katana", "duello_mano", "duello_cielo"]:
 		duel_tex[nm] = load("res://assets/sprites/%s.png" % nm)
 	hand_tex = load("res://assets/sprites/mano_sx.png")
 	for n in tree_names + ["fern_0", "fern_1", "fern_2", "fern_3", "rock"]:
@@ -497,7 +497,7 @@ func show_banner(text: String) -> void:
 	banner_timer = 3.5
 
 
-func game_over() -> void:
+func game_over(why: String = "L'Ombra Rossa ti ha fermato.") -> void:
 	state = State.GAME_OVER
 	press_down = false
 	slashing = false
@@ -506,7 +506,7 @@ func game_over() -> void:
 		save_high_score()
 	things = things.filter(func(th): return th.kind >= Kind.PINE)
 	banner_label.visible = false
-	show_msg("L'Ombra Rossa ti ha fermato.\n\nLa discendente e' ancora li' fuori, da qualche parte...\n\nPunteggio: %d\nDistanza: %d m\nRecord: %d" % [score, int(distance), high_score], 34)
+	show_msg(why + "\n\nLa discendente e' ancora li' fuori, da qualche parte...\n\nPunteggio: %d\nDistanza: %d m\nRecord: %d" % [score, int(distance), high_score], 34)
 	action_button.text = "RIPROVA"
 	action_button.visible = true
 	menu_button.visible = true
@@ -1610,17 +1610,24 @@ func update_duel(delta: float) -> void:
 				effects.append({"type": "text", "pos": Vector2(CX - 70, 560), "text": "Uccisi! +100", "col": Color(1, 0.9, 0.3), "t": 0.0})
 				next_duel(Duel.WIN)
 			elif duel_them >= 1.0:
-				# ti sopraffanno: le loro lame passano
+				# ti sopraffanno: le loro lame passano. Duello perso = partita finita (tutti i cuori)
 				effects.append({"type": "gash", "t": 0.0, "col": Color.RED})
 				hurt_t = 0.0
+				smoke_t = -1.0
 				lose_life(Vector2(CX, 640), "Sopraffatto!")
+				for i in lives:
+					Fx.heart_break(self, Vector2(48 + i * 52, 113))
+				lives = 0
+				update_hud()
 				next_duel(Duel.LOSE)
 			update_hud()
 		Duel.WIN, Duel.LOSE:
 			if duel_t >= D_END:
+				if lives <= 0 and demo and not "--perdi" in OS.get_cmdline_user_args():
+					lives = 3          # la demo continua a giocare
 				if lives <= 0:
 					end_duel()
-					game_over()
+					game_over("I due ninja ti hanno sopraffatto.")
 					return
 				next_duel(Duel.BACK)
 		Duel.BACK:
@@ -1640,65 +1647,21 @@ func next_duel(d: Duel) -> void:
 	duel_t = 0.0
 
 
-# Vista da terra, sulla schiena: il cielo tra le chiome, i tronchi che salgono verso il centro
-# (lo zenit) e corone di foglie tutt'intorno.
-const SKY_C := Vector2(360.0, 430.0)
-var sky_trunks: Array = []
-var sky_leaves: Array = []
-
-func build_sky() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var n := 9
-	for i in n:
-		var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / n + 0.2
-		sky_trunks.append({"a": a, "w": rng.randf_range(170.0, 260.0), "c": rng.randi_range(0, 2)})
-	for i in 150:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(250.0, 640.0)
-		sky_leaves.append({"a": a, "r": r, "s": rng.randf_range(22.0, 50.0) * (0.6 + r / 640.0),
-				"c": rng.randi_range(0, 3), "ph": rng.randf() * TAU})
-
+# Vista da terra, sulla schiena: il cielo tra le chiome. Disegno dell'utente "Cielo tra le chiome
+# luminose", ritagliato in verticale da tools/grafica/duello/prepara_cielo.py (1000x1600, con margine
+# per tremolio e giro di scatto della telecamera). Le chiome "respirano" piano.
+const SKY_SIZE := Vector2(1000.0, 1600.0)
 
 func draw_sky_view() -> void:
-	if sky_trunks.is_empty():
-		build_sky()
-	var ink := Color(0.07, 0.07, 0.06)
-	draw_rect(Rect2(-200, -200, W + 400, H + 1200), Color("#c9dd9a"))
-	var glow := 900.0
-	draw_texture_rect(Fx.soft(), Rect2(SKY_C - Vector2(glow, glow), Vector2(glow, glow) * 2.0), false, Color(1.0, 0.98, 0.84, 1.0))
-	var sw := 0.015 * sin(clock * 0.9)          # le chiome ondeggiano piano
-	var barks := [Color("#6e4b2e"), Color("#5c3d25"), Color("#7a5636")]
-	for tr in sky_trunks:
-		var a: float = tr["a"] + sw
-		var d := Vector2.from_angle(a)
-		var nrm := Vector2(-d.y, d.x)
-		var w_out: float = tr["w"]
-		var p_out := SKY_C + d * 1500.0
-		var p_in := SKY_C + d * 210.0
-		var poly := PackedVector2Array([p_out + nrm * w_out * 0.5, p_in + nrm * 14.0, p_in - nrm * 14.0, p_out - nrm * w_out * 0.5])
-		var big := PackedVector2Array([p_out + nrm * (w_out * 0.5 + 7.0), p_in + nrm * 19.0, p_in - nrm * 19.0, p_out - nrm * (w_out * 0.5 + 7.0)])
-		draw_colored_polygon(big, ink)
-		draw_colored_polygon(poly, barks[tr["c"]])
-		# lato in ombra e venature della corteccia
-		var half := PackedVector2Array([p_out + nrm * w_out * 0.5, p_in + nrm * 14.0, p_in, p_out + nrm * w_out * 0.12])
-		draw_colored_polygon(half, Color(0, 0, 0, 0.18))
-		for j in 3:
-			var o := (j - 1) * 0.22
-			draw_line(p_in + nrm * 14.0 * o, p_out + nrm * w_out * o, Color(0.2, 0.12, 0.06, 0.5), 3.0)
-	var greens := [Color("#3e6a2c"), Color("#4f7d33"), Color("#62923d"), Color("#2f5523")]
-	for pass_i in 2:
-		for lf in sky_leaves:
-			var a2: float = lf["a"] + sw * 1.5
-			var p: Vector2 = SKY_C + Vector2.from_angle(a2) * float(lf["r"]) + Vector2(sin(clock * 1.3 + lf["ph"]), 0.0) * 4.0
-			var r2: float = lf["s"]
-			if pass_i == 0:
-				draw_circle(p, r2 + 6.0, ink)
-			else:
-				draw_circle(p, r2, greens[lf["c"]])
-				draw_circle(p + Vector2(-r2 * 0.25, -r2 * 0.25), r2 * 0.45, Color(1, 1, 0.8, 0.12))
-	# luce che filtra al centro
-	draw_texture_rect(Fx.soft(), Rect2(SKY_C - Vector2(220, 220), Vector2(440, 440)), false, Color(1, 1, 0.9, 0.55))
+	var tex: Texture2D = duel_tex["duello_cielo"]
+	var sc := 1.0 + 0.012 * sin(clock * 0.9)
+	var c := Vector2(W, H) * 0.5
+	draw_set_transform(c, 0.006 * sin(clock * 0.6), Vector2(sc, sc))
+	draw_texture_rect(tex, Rect2(-SKY_SIZE * 0.5, SKY_SIZE), false)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# luce che filtra dall'alto a sinistra (dove nel disegno c'e' il sole)
+	var g := 0.18 + 0.06 * sin(clock * 1.7)
+	draw_texture_rect(Fx.soft(), Rect2(Vector2(-260, -300), Vector2(620, 620)), false, Color(1, 1, 0.85, g))
 
 
 # Telecamera del duello: cadi in avanti (lo sguardo va a terra e si inclina), ti volti di scatto,
