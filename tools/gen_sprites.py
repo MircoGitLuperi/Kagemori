@@ -576,8 +576,9 @@ def build(root):
     save("ninja_idle", [sticker(ninja_front(i / 4, "idle", blink=(i == 3))) for i in range(4)])
     save("ninja_death", death_frames(sticker(ninja_front(2 / n, "run"))))
     save("fast_death", death_frames(sticker(ninja_front(2 / n, "run", FAST))))
+    # il tronco "log" del bosco ora e' un disegno dell'utente (assets/bosco/ostacolo_*)
     # civili: ora sono disegni dell'utente (Bambino_girandola, Contadina_gerla, Contadino_anziano, Portatore)
-    for nm, fn in (("barrier", barrier), ("log", log), ("pine", pine), ("sakura", sakura), ("torii", torii),
+    for nm, fn in (("barrier", barrier), ("pine", pine), ("sakura", sakura), ("torii", torii),
                    ("bush", bush), ("tree", tree), ("wall", wall), ("altar", altar)):
         save(nm, [fn()])
     save("lantern", [lantern(i) for i in range(4)])

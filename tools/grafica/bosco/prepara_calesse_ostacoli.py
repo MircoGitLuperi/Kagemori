@@ -2,7 +2,7 @@
 
 - assets/bosco/calesse_fronte_passo.png (griglia 6x2, 12 fotogrammi del passo)
     -> assets/bosco/calesse_0..11.png (+ _sil): stesso riquadro per tutti, base in basso,
-       ridotti a CALESSE_H px di altezza (1 px = 1 unita' del disegno, come horse/cart).
+       ridotti a CALESSE_H px di altezza (1 px = 1 unita' del disegno).
 - assets/sprites/ostacoli.png (2 colonne x 4 righe, 8 ostacoli)
     -> assets/bosco/ostacolo_0..7.png (+ _sil), tutti con la stessa riduzione OST_K.
 

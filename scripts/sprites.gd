@@ -24,7 +24,7 @@ const INFO := {
 	"ninja_attack": [60, 62, 4], "fast_attack": [60, 62, 4],
 	"Bambino_girandola_camminata": [30, 42, 6], "Contadina_gerla_camminata": [30, 42, 6],
 	"Contadino_anziano_camminata": [30, 42, 6], "Portatore_camminata": [30, 42, 6],
-	"barrier": [48, 36, 1], "log": [50, 18, 1], "pine": [44, 70, 1], "sakura": [56, 70, 1],
+	"barrier": [48, 36, 1], "pine": [44, 70, 1], "sakura": [56, 70, 1],
 	"lantern": [24, 40, 4], "torii": [192, 132, 1], "bush": [56, 40, 1], "tree": [60, 80, 1],
 	"bush_ajisai": [56, 40, 1], "bush_karikomi": [56, 40, 1],
 	"tree_oak": [60, 80, 1], "tree_maple": [60, 80, 1], "tree_pine": [60, 80, 1], "tree_cedar": [60, 80, 1],

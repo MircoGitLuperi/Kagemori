@@ -102,29 +102,7 @@ def gen_ferns():
     save(surf, "rock")
 
 
-# ---------------------------------------------------------------- carretto e cavallo
-# 1 px = 1/CART_R unita' del disegno (il carro e' largo ~210, alto ~460)
-CART_R = 1.0
-CART_FRAMES = 4      # sobbalzo: 3*sin(t*14), periodo 2pi/14
-HORSE_FRAMES = 8     # trotto: ph = t*9, periodo 2pi/9
-
-
-def gen_cart():
-    w, h = int(300 * CART_R), int(480 * CART_R)
-    for f in range(CART_FRAMES):
-        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-        c = cairo.Context(surf)
-        place(w / 2, h - 10, CART_R / rb.CART_K)
-        rb.shadow = lambda *a, **k: None          # l'ombra la fa il gioco
-        rb.cart_body(c, 0, f / CART_FRAMES * math.tau / 14, 1.0)
-        save(surf, f"cart_{f}")
-    w, h = int(240 * CART_R), int(420 * CART_R)
-    for f in range(HORSE_FRAMES):
-        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-        c = cairo.Context(surf)
-        place(w / 2, h - 10, CART_R / rb.CART_K)
-        rb.horse(c, 0, f / HORSE_FRAMES * math.tau / 9, 1.0)
-        save(surf, f"horse_{f}")
+# carretto e cavallo: ora sono disegni dell'utente (calesse_*), vedi prepara_calesse_ostacoli.py
 
 
 # ---------------------------------------------------------------- fronde in alto e sfondo
@@ -173,6 +151,5 @@ def gen_background():
 if __name__ == "__main__":
     gen_trees()
     gen_ferns()
-    gen_cart()
     gen_canopy()
     gen_background()
