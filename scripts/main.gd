@@ -106,6 +106,7 @@ var msg_label: Label
 var action_button: Button
 var skip_button: Button
 var chapter_button: Button
+var chapter3_button: Button
 var shake_button: Button
 var flash_button: Button
 
@@ -364,6 +365,16 @@ func build_ui() -> void:
 	style_button(chapter_button)
 	hud.add_child(chapter_button)
 
+	chapter3_button = Button.new()
+	chapter3_button.text = "CAPITOLO 3: IL VILLAGGIO"
+	chapter3_button.size = Vector2(520, 90)
+	chapter3_button.position = Vector2((W - 520) / 2.0, 1170)
+	chapter3_button.add_theme_font_size_override("font_size", 34)
+	chapter3_button.pressed.connect(func(): get_tree().change_scene_to_file("res://villaggio.tscn"))
+	chapter3_button.visible = false
+	style_button(chapter3_button)
+	hud.add_child(chapter3_button)
+
 	# accessibilita' (solo nel menu): forza del tremolio 100/50/0 % e lampi ridotti
 	shake_button = make_option_button(Vector2(W / 2.0 - 260, 480))
 	shake_button.pressed.connect(func():
@@ -410,6 +421,7 @@ func show_menu() -> void:
 	action_button.visible = true
 	skip_button.visible = false
 	chapter_button.visible = true
+	chapter3_button.visible = true
 	update_hud()
 
 
@@ -418,7 +430,7 @@ func set_layout(menu: bool) -> void:
 		msg_label.position = Vector2(40, 70)
 		msg_label.size = Vector2(W - 80, 260)
 		action_button.position = Vector2((W - 340) / 2.0, 350)
-		chapter_button.position = Vector2((W - 520) / 2.0, 1170)
+		chapter_button.position = Vector2((W - 520) / 2.0, 1070)
 	else:
 		msg_label.position = Vector2(40, 230)
 		msg_label.size = Vector2(W - 80, 500)
@@ -471,6 +483,7 @@ func show_story_page() -> void:
 	action_button.visible = true
 	skip_button.visible = true
 	chapter_button.visible = false
+	chapter3_button.visible = false
 	pop_in(action_button)
 
 
@@ -494,6 +507,7 @@ func start_level() -> void:
 	action_button.visible = false
 	skip_button.visible = false
 	chapter_button.visible = false
+	chapter3_button.visible = false
 	update_hud()
 
 
@@ -528,6 +542,7 @@ func game_over() -> void:
 	action_button.text = "RIPROVA"
 	action_button.visible = true
 	chapter_button.visible = true
+	chapter3_button.visible = false
 	pop_in(action_button)
 	update_hud()
 
