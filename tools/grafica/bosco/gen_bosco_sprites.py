@@ -5,7 +5,7 @@ del mercante, cavallo, fronde in alto, sfondo) ma disegna ogni elemento da solo 
 trasparente, con l'origine in basso al centro. Per ogni PNG scrive anche *_sil.png
 (sagoma bianca) che il gioco usa per la foschia in lontananza.
 
-Uso: python gen_bosco_sprites.py   -> assets/bosco/*.png del gioco
+Uso: python gen_bosco_sprites.py   -> assets/capitolo2_bosco/*.png del gioco
 """
 import math
 import random
@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import render_bosco as rb  # noqa: E402
 
-OUT = HERE.parents[2] / "assets" / "bosco"
+OUT = HERE.parents[2] / "assets" / "capitolo2_bosco"
 OUT.mkdir(parents=True, exist_ok=True)
 
 IMPORT = """[remap]

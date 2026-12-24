@@ -1,6 +1,6 @@
 """Sfondo del duello (sei a terra e guardi in su) dal disegno dell'utente
 "Cielo tra le chiome luminose.png": ritaglio verticale per lo schermo 720x1280,
-con margine per i movimenti della telecamera -> assets/sprites/duello_cielo.png
+con margine per i movimenti della telecamera -> assets/capitolo2_bosco/duello_cielo.png
 
 Uso:  python prepara_cielo.py [centro_x]   (centro del ritaglio nell'originale, predefinito 790)
 """
@@ -10,7 +10,7 @@ from PIL import Image
 
 QUI = Path(__file__).resolve().parent
 ORIG = QUI / "originale_cielo.png"
-OUT = QUI.parents[2] / "assets" / "sprites" / "duello_cielo.png"
+OUT = QUI.parents[2] / "assets" / "capitolo2_bosco" / "duello_cielo.png"
 OUT_W, OUT_H = 1000, 1600          # 720x1280 + margine per tremolio e giro di scatto
 
 img = Image.open(ORIG).convert("RGB")

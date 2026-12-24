@@ -428,7 +428,7 @@ def game_background():
     layers = ["sky", "mountains", "treeline", "clouds", "ground"]
     bg = None
     for name in layers:
-        path = GAME_ASSETS / "ch1" / f"{name}.png"
+        path = GAME_ASSETS / "capitolo1_castello" / f"{name}.png"
         if not path.exists():
             return None
         im = Image.open(path).convert("RGBA")
@@ -467,7 +467,7 @@ def main():
     sheet.save(OUT_DIR / "anteprima.png")
 
     # confronto con il ninja attuale
-    cur_idle = GAME_ASSETS / "sprites" / "ninja_idle.png"
+    cur_idle = GAME_ASSETS / "comuni" / "ninja_idle.png"
     if cur_idle.exists():
         cur = Image.open(cur_idle).convert("RGBA").crop((0, 0, FW, FH))
         cmp_ = Image.new("RGBA", (FW * 2 + pad * 3, FH + 30 + pad * 2), bg + (255,))

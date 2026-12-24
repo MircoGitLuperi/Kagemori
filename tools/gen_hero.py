@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Illustrazione del ninja protagonista (stile anime) per menu e storia.
-Uso: python3 gen_hero.py <cartella_progetto>  ->  assets/ui/hero.png (personaggio) e hero_title.png (con sfondo)"""
+Uso: python3 gen_hero.py <cartella_progetto>  ->  assets/comuni/hero.png (personaggio) e hero_title.png (con sfondo)"""
 import math, os, random, sys
 import cairocffi as cairo
 from PIL import Image
@@ -155,7 +155,7 @@ def roof(a):
 
 
 def build(root):
-    out = os.path.join(root, "assets", "ui")
+    out = os.path.join(root, "assets", "comuni")
     os.makedirs(out, exist_ok=True)
     # personaggio su sfondo trasparente
     a = Art(W, H, RES)

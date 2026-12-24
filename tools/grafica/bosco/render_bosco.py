@@ -22,7 +22,7 @@ import katana_fp
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "anteprime"                                  # anteprime (non nel gioco)
 OUT.mkdir(exist_ok=True)
-GAME = HERE.parents[2] / "assets" / "sprites"             # sprite del gioco
+GAME = HERE.parents[2] / "assets"                        # sprite del gioco (divisi per capitolo)
 
 # --- prospettiva identica a samurai.gd ---
 W, H = 720, 1280
@@ -528,7 +528,7 @@ SPR = {}
 def spr(name, idx=0, frame_w=None):
     key = (name, idx)
     if key not in SPR:
-        im = Image.open(GAME / f"{name}.png").convert("RGBA")
+        im = Image.open(next(GAME.glob(f"*/{name}.png"))).convert("RGBA")
         fw = frame_w or im.width
         buf = io.BytesIO()
         im.crop((idx * fw, 0, idx * fw + fw, im.height)).save(buf, "PNG")

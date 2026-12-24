@@ -336,7 +336,7 @@ def main():
         y += FH + pad
     sheet.save(OUT_DIR / "anteprima.png")
 
-    cur = rc.GAME_ASSETS / "sprites" / "ninja_idle.png"
+    cur = rc.GAME_ASSETS / "comuni" / "ninja_idle.png"
     if cur.exists():
         c = Image.open(cur).convert("RGBA").crop((0, 0, FW, FH))
         cmp_ = Image.new("RGBA", (FW * 2 + pad * 3, FH + 30 + pad * 2), bg + (255,))

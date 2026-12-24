@@ -34,9 +34,18 @@ const INFO := {
 }
 
 
+# Le immagini sono divise per capitolo: si cerca il nome in queste cartelle, nell'ordine
+const DIRS := ["comuni", "capitolo1_castello", "capitolo2_bosco", "capitolo3_villaggio"]
+
+
 static func tex(name: String) -> Texture2D:
 	if not _tex.has(name):
-		_tex[name] = load("res://assets/sprites/%s.png" % name)
+		for d in DIRS:
+			var p := "res://assets/%s/%s.png" % [d, name]
+			if ResourceLoader.exists(p):
+				_tex[name] = load(p)
+				break
+		assert(_tex.has(name), "Immagine non trovata in assets/: " + name)
 	return _tex[name]
 
 

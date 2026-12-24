@@ -39,10 +39,10 @@ Dal menu (o a fine partita) premi **CAPITOLO 2: IL SAMURAI**. Il samurai corre l
 - **Civili**: attraversano il sentiero. Non vanno tagliati.
 Ogni ninja che ti tocca, ostacolo preso o civile tagliato costa una vita.
 
-**Visuale in prima persona:** non si vede piu' il samurai di spalle: la telecamera e' nei suoi occhi (segue la corsia, sale nel salto, ondeggia coi passi) e in basso a destra ci sono le sue braccia con la katana, che spazza lo schermo verso il lato del gesto quando tagli. L'immagine e' `assets/sprites/katana_fp.png`, ritagliata da `../sprite_valutazione/bosco_corsa/Katana_fattabene.png` con `../sprite_valutazione/katana_gioco/ritaglia.py` (toglie lo sfondo e allunga le maniche oltre il bordo, cosi' quando le braccia ruotano non si vede il taglio). Posizione, grandezza e fendente sono nelle costanti `KATANA_*` e in `draw_katana()` di `samurai.gd`. La versione in terza persona e' in `../sprite_valutazione/backup_2026-12-22_prima_della_katana_fp/`. La velocita' aumenta a ogni tappa (300 metri). Codice in `scripts/samurai.gd`, scena `samurai.tscn`.
+**Visuale in prima persona:** non si vede piu' il samurai di spalle: la telecamera e' nei suoi occhi (segue la corsia, sale nel salto, ondeggia coi passi) e in basso a destra ci sono le sue braccia con la katana, che spazza lo schermo verso il lato del gesto quando tagli. L'immagine era `assets/sprites/katana_fp.png` (ora in `../archivio/immagini_non_usate/`), ritagliata da `../archivio/esperimenti/bosco_corsa/Katana_fattabene.png` con `../archivio/esperimenti/katana_gioco/ritaglia.py` (toglie lo sfondo e allunga le maniche oltre il bordo, cosi' quando le braccia ruotano non si vede il taglio). Posizione, grandezza e fendente sono nelle costanti `KATANA_*` e in `draw_katana()` di `samurai.gd`. La versione in terza persona e' in `../archivio/backup_codice/backup_2026-12-22_prima_della_katana_fp/`. La velocita' aumenta a ogni tappa (300 metri). Codice in `scripts/samurai.gd`, scena `samurai.tscn`.
 
 ## Sfondi
-Gli sfondi sono in `assets/ch1` (tempio di notte, schermo fisso con nuvole che scorrono) e `assets/ch2` (corsa all'alba, 6 livelli parallax che scorrono a velocita' diverse). Sono originali, in stile cartoon con sfumature morbide, disegnati con `tools/gen_backgrounds.py` (Python + cairocffi): `cd tools && python3 gen_backgrounds.py ..` li rigenera. Ogni livello e' un PNG a risoluzione piena. Per usare sfondi tuoi basta sostituire i PNG con lo stesso nome.
+Gli sfondi sono in `assets/capitolo1_castello` (tempio di notte, schermo fisso con nuvole che scorrono) e `assets/capitolo2_bosco` (corsa all'alba, 6 livelli parallax che scorrono a velocita' diverse). Sono originali, in stile cartoon con sfumature morbide, disegnati con `tools/gen_backgrounds.py` (Python + cairocffi): `cd tools && python3 gen_backgrounds.py ..` li rigenera. Ogni livello e' un PNG a risoluzione piena. Per usare sfondi tuoi basta sostituire i PNG con lo stesso nome.
 
 ## Struttura
 - `main.tscn` – scena con un solo nodo
@@ -51,6 +51,18 @@ Gli sfondi sono in `assets/ch1` (tempio di notte, schermo fisso con nuvole che s
 - `scripts/hideout.gd` – albero, cespuglio, muretto (tre file, in `ROW_YS` di `main.gd`)
 - `scripts/shuriken.gd` – proiettile
 - `samurai.tscn` e `scripts/samurai.gd` – capitolo 2 (corsa e spada)
+- `villaggio.tscn` e `scripts/villaggio.gd` – capitolo 3 (l'Erede nella piazza del villaggio)
+- `tools/` – programmi che disegnano le immagini (`tools/grafica/LEGGIMI.md`)
+
+### Cartelle delle immagini (`assets/`)
+- `comuni/` – usate da piu' capitoli: cuori, shuriken, ninja nemici, civili, samurai (`Samurai_fronte`), titolo del menu (`hero.png`, `hero_title.png`)
+- `capitolo1_castello/` – sfondo del castello, guardiano, alberi, cespugli e muretti-nascondiglio
+- `capitolo2_bosco/` – sfondo e elementi del bosco (alberi, felci, ostacoli, calesse, con le sagome `*_sil`), katana in prima persona, duello, lanterne e torii
+- `capitolo3_villaggio/` – piazza, Erede (dai disegni dell'utente) e scagnozzi dell'Ombra Rossa
+
+`Sprites.draw("nome", ...)` cerca il nome in queste cartelle (nell'ordine sopra), quindi per spostare un'immagine
+da una cartella all'altra non serve cambiare il codice. Le immagini che il gioco non usa piu' sono fuori dal
+progetto, in `../archivio/immagini_non_usate/`; i disegni originali dell'utente non usati in `../disegni_tuoi/`.
 
 ## Sostituire la grafica
 Aggiungi uno `Sprite2D` come figlio e rimuovi il contenuto di `_draw()` nei vari script.
@@ -59,7 +71,7 @@ Aggiungi uno `Sprite2D` come figlio e rimuovi il contenuto di `_draw()` nei vari
 ## Sprite e animazioni (stile cartoon/anime)
 
 Tutti i personaggi e gli oggetti sono ora sprite cartoon/anime animati (vettoriali, contorni scuri, ombre cel-shading), con sfondi sfumati in tinta.
-Sono in `assets/sprites/` come strisce orizzontali di fotogrammi e vengono generati da
+Sono divisi per capitolo (vedi *Cartelle delle immagini*) come strisce orizzontali di fotogrammi e vengono generati da
 `tools/gen_sprites.py` e `tools/gen_backgrounds.py` (libreria `tools/art.py`, serve `pip install cairocffi`; `cd tools && python3 gen_sprites.py ..`), cosi' puoi modificarli
 e rigenerarli. `scripts/sprites.gd` contiene l'elenco (dimensione fotogramma e numero di fotogrammi)
 e la funzione `Sprites.draw(...)` usata dal gioco.
@@ -75,22 +87,22 @@ e la funzione `Sprites.draw(...)` usata dal gioco.
 | barrier, log, pine, sakura, torii, lantern (4), bush, tree, wall | oggetti e scenario |
 | shuriken (4), amulet (4), altar, heart (pieno/vuoto) | extra |
 
-**Ninja nemici (atletici, cel-shading):** `ninja_idle`, `ninja_run`, `ninja_death`, `fast_run` e `fast_death` non vengono più da `tools/gen_sprites.py` ma dal renderer 3D in `../sprite_valutazione/ninja_atleta/src/` (`python export_game.py`). Attenzione: rilanciare `gen_sprites.py` li sovrascriverebbe con i vecchi ninja tondi. Gli originali sono in `../sprite_valutazione/backup_sprite_originali/`.
+**Ninja nemici (atletici, cel-shading):** `ninja_idle`, `ninja_run`, `ninja_death`, `fast_run` e `fast_death` non vengono più da `tools/gen_sprites.py` ma dal renderer 3D in `../archivio/esperimenti/ninja_atleta/src/` (`python export_game.py`). Attenzione: rilanciare `gen_sprites.py` li sovrascriverebbe con i vecchi ninja tondi. Gli originali sono in `../archivio/backup_codice/backup_sprite_originali/`.
 
-**Alberi (stesso stile dei ninja):** `tree` (albero sacro con corda shimenawa), `tree_oak`, `tree_maple`, `tree_pine`, `tree_cedar` vengono da `../sprite_valutazione/scenario/src/render_alberi.py` (`python render_alberi.py --install`). I tre alberi-nascondiglio sono scelti in `HIDEOUT_TREES` di `main.gd`; gli alberi e i cespugli decorativi (`scripts/decor.gd`, i ninja non ci si nascondono) in `DECOR`.
+**Alberi (stesso stile dei ninja):** `tree` (albero sacro con corda shimenawa), `tree_oak`, `tree_maple`, `tree_pine`, `tree_cedar` vengono da `../archivio/esperimenti/scenario/src/render_alberi.py` (`python render_alberi.py --install`). I tre alberi-nascondiglio sono scelti in `HIDEOUT_TREES` di `main.gd`; gli alberi e i cespugli decorativi (`scripts/decor.gd`, i ninja non ci si nascondono) in `DECOR`.
 
-**Cespugli:** `bush` (azalea con fiori rosa), `bush_ajisai` (ortensia blu e viola), `bush_karikomi` (bosso potato con sassi) vengono da `../sprite_valutazione/scenario/src/render_cespugli.py` (`python render_cespugli.py --install`). I tre cespugli-nascondiglio sono in `HIDEOUT_BUSHES` di `main.gd`.
+**Cespugli:** `bush` (azalea con fiori rosa), `bush_ajisai` (ortensia blu e viola), `bush_karikomi` (bosso potato con sassi) vengono da `../archivio/esperimenti/scenario/src/render_cespugli.py` (`python render_cespugli.py --install`). I tre cespugli-nascondiglio sono in `HIDEOUT_BUSHES` di `main.gd`.
 
-**Protagonista (guardiano, visto di spalle):** `guard_idle` (4 fotogrammi, respiro) e `guard_throw` (4, lancio) sono disegnati a mano in vettoriale (stile anime 2D: mantello nero con collo alto e fodera cremisi, un fiore di ciliegio sulla schiena con i petali che cadono, capelli lunghi scuri con coda bassa) da `../sprite_valutazione/protagonista/src/disegna_eroe.py` (`python disegna_eroe.py --install`; serve `pip install pycairo`). Non vengono piu' da `tools/gen_sprites.py`: rilanciarlo li sovrascriverebbe. La grandezza in gioco e' `GUARD_SCALE` in `main.gd`. I vecchi sprite sono in `../sprite_valutazione/backup_sprite_originali/`.
+**Protagonista (guardiano, visto di spalle):** `guard_idle` (4 fotogrammi, respiro) e `guard_throw` (4, lancio) sono disegnati a mano in vettoriale (stile anime 2D: mantello nero con collo alto e fodera cremisi, un fiore di ciliegio sulla schiena con i petali che cadono, capelli lunghi scuri con coda bassa) da `../archivio/esperimenti/protagonista/src/disegna_eroe.py` (`python disegna_eroe.py --install`; serve `pip install pycairo`). Non vengono piu' da `tools/gen_sprites.py`: rilanciarlo li sovrascriverebbe. La grandezza in gioco e' `GUARD_SCALE` in `main.gd`. I vecchi sprite sono in `../archivio/backup_codice/backup_sprite_originali/`.
 
-**Muretti (vecchi e distrutti):** `wall` (pietra con la sommita' crollata) e `wall_breach` (breccia a V) vengono da `../sprite_valutazione/scenario/src/render_muretti.py` (`python render_muretti.py --install`). I tre muretti-nascondiglio sono in `HIDEOUT_WALLS` di `main.gd`.
+**Muretti (vecchi e distrutti):** `wall` (pietra con la sommita' crollata) e `wall_breach` (breccia a V) vengono da `../archivio/esperimenti/scenario/src/render_muretti.py` (`python render_muretti.py --install`). I tre muretti-nascondiglio sono in `HIDEOUT_WALLS` di `main.gd`.
 
-**Muro del guardiano (castello vecchio, merlato):** il muro (pietre irregolari, muschio, edera, stendardi rossi del clan) e' in `assets/ch1/ground.png`, i merli (cappello di pietra, feritoie a croce, due crollati) in un livello a parte, `assets/ch1/battlement.png` (z 35 in `main.gd`), cosi' coprono la base dei muretti-nascondiglio ma restano dietro ai ninja che corrono all'attacco. Il guardiano e' disegnato in `_draw_front()` (z 36), davanti ai merli. Entrambi i PNG vengono da `tools/gen_backgrounds.py` (`chapter1`: `castle_wall` e `battlement`; l'altezza del muro e' `TERR`); serve `pip install pycairo`. Amuleto e altare non sono piu' disegnati (restano solo nella storia). Versioni precedenti: `../sprite_valutazione/backup_sprite_originali/ground_ch1_con_lanterne.png` e `../sprite_valutazione/backup_2026-12-20_prima_del_castello_nuovo/`.
+**Muro del guardiano (castello vecchio, merlato):** il muro (pietre irregolari, muschio, edera, stendardi rossi del clan) e' in `assets/capitolo1_castello/ground.png`, i merli (cappello di pietra, feritoie a croce, due crollati) in un livello a parte, `assets/capitolo1_castello/battlement.png` (z 35 in `main.gd`), cosi' coprono la base dei muretti-nascondiglio ma restano dietro ai ninja che corrono all'attacco. Il guardiano e' disegnato in `_draw_front()` (z 36), davanti ai merli. Entrambi i PNG vengono da `tools/gen_backgrounds.py` (`chapter1`: `castle_wall` e `battlement`; l'altezza del muro e' `TERR`); serve `pip install pycairo`. Amuleto e altare non sono piu' disegnati (restano solo nella storia). Versioni precedenti: `../archivio/backup_codice/backup_sprite_originali/ground_ch1_con_lanterne.png` e `../archivio/backup_codice/backup_2026-12-20_prima_del_castello_nuovo/`.
 
 Per sostituire uno sprite con uno tuo basta sovrascrivere il PNG mantenendo il rapporto del fotogramma (i PNG sono 3 volte piu' grandi delle misure in `sprites.gd`).
 
 ## Il protagonista
-Illustrazione del ninja (menu del capitolo 1) in `assets/ui/hero.png` (personaggio trasparente) e `hero_title.png` (schermata del titolo), generata da `tools/gen_hero.py`. Per usare un'illustrazione tua basta sostituire `hero_title.png` (formato verticale 720x1280). Il guardiano in gioco usa lo stesso design: capelli a punta, sciarpa rossa, fascia rossa.
+Illustrazione del ninja (menu del capitolo 1) in `assets/comuni/hero.png` (personaggio trasparente) e `hero_title.png` (schermata del titolo), generata da `tools/gen_hero.py`. Per usare un'illustrazione tua basta sostituire `hero_title.png` (formato verticale 720x1280). Il guardiano in gioco usa lo stesso design: capelli a punta, sciarpa rossa, fascia rossa.
 
 ## Effetti visivi (capitolo 1)
 Tutti creati da codice, senza asset in piu':

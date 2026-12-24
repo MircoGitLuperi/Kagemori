@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera gli sprite cartoon/anime animati di Ninja Guard (vettoriale, antialiasing).
-Uso: python3 gen_sprites.py <cartella_progetto>  ->  <cartella>/assets/sprites/*.png
+Uso: python3 gen_sprites.py <cartella_progetto>  ->  <cartella>/assets/<capitolo>/*.png (vedi CARTELLA)
 Ogni file e' una striscia orizzontale di fotogrammi; le misure logiche sono in scripts/sprites.gd.
 Ogni fotogramma e' (w + 2*PAD) x (h + 2*PAD) unita' logiche, R pixel per unita' (vedi sotto)."""
 import math, os, random, sys
@@ -556,11 +556,19 @@ def strip(frames, path):
 
 
 def build(root):
-    out = os.path.join(root, "assets", "sprites")
-    os.makedirs(out, exist_ok=True)
+    # ogni sprite va nella cartella del suo capitolo; quelli non usati dal gioco in tools/anteprime
+    CARTELLA = {"guard_idle": "capitolo1_castello", "guard_throw": "capitolo1_castello",
+                "lantern": "capitolo2_bosco"}
+    for n in ("heart", "shuriken", "ninja_run", "ninja_death", "ninja_idle", "fast_run", "fast_death"):
+        CARTELLA[n] = "comuni"
     meta = {}
 
     def save(name, frames):
+        if name in CARTELLA:
+            out = os.path.join(root, "assets", CARTELLA[name])
+        else:
+            out = os.path.join(root, "tools", "anteprime", "gen_sprites")
+        os.makedirs(out, exist_ok=True)
         meta[name] = strip(frames, os.path.join(out, name + ".png"))
 
     n = 6

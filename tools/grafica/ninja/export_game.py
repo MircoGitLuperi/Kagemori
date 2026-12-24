@@ -1,4 +1,4 @@
-"""Esporta il ninja atletico negli sprite del gioco (NinjaGuard/assets/sprites).
+"""Esporta il ninja atletico negli sprite del gioco (assets/comuni).
 
 Produce, con le stesse dimensioni degli sprite originali (vedi scripts/sprites.gd, RES=6, PAD=6):
   ninja_idle.png  4 x (288x348)    ninja_run.png  6 x (288x348)    ninja_death.png 4 x (408x468)
@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 import render_atleta as ra
 rc = ra.rc
 
-GAME_SPRITES = rc.GAME_ASSETS / "sprites"
+GAME_SPRITES = rc.GAME_ASSETS / "comuni"
 FW, FH = rc.FW, rc.FH
 RES, PAD = 6, 6
 FEET_ROW = (PAD + 46) * RES                 # 312: piedi sul fondo del riquadro logico 36x46

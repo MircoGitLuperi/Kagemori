@@ -5,7 +5,7 @@ extends Node2D
 #  Il samurai corre da solo lungo un sentiero in prospettiva.
 #  Visuale in PRIMA PERSONA: la telecamera e' negli occhi del samurai
 #  (segue la corsia, sale nel salto, ondeggia nella corsa) e in basso a
-#  destra si vedono le sue braccia con la katana (assets/sprites/katana_corsa_dx.png e mano_sx.png).
+#  destra si vedono le sue braccia con la katana (assets/capitolo2_bosco/katana_corsa_dx.png e mano_sx.png).
 #  - Tocca a sinistra/destra per cambiare corsia, al centro per saltare
 #    (da PC: frecce o A/D e su/spazio).
 #  - Evita le barriere (cambia corsia) e i tronchi (salta o cambia corsia).
@@ -36,14 +36,14 @@ const MAX_LIVES := 5
 const STAGE_METERS := 300.0
 const TILE := 1024.0
 const HAZE := Color(0.80, 0.86, 0.62)   # foschia verde-dorata del bosco
-# --- BOSCO (prova): sprite in assets/bosco, generati da ../gen_bosco_sprites.py ---
+# --- BOSCO (prova): sprite in assets/capitolo2_bosco, generati da tools/grafica/bosco/gen_bosco_sprites.py ---
 const WORLD_K := 0.78       # unita' del disegno dell'anteprima -> unita' del gioco
 const TREE_PX := 0.3        # px della texture per unita' del disegno (alberi)
 const FERN_PX := 1.0        # idem per felci e sassi
-const CALESSE_PX := 1.4     # calesse dell'utente (assets/bosco/calesse_*.png, ../prepara_calesse_ostacoli.py)
+const CALESSE_PX := 1.4     # calesse dell'utente (assets/capitolo2_bosco/calesse_*.png, ../prepara_calesse_ostacoli.py)
 const CALESSE_FPS := 14.0   # fotogrammi al secondo del passo (12 fotogrammi)
 const CART_LEN := 120.0     # profondita' del calesse per l'urto (disegno unico, di fronte)
-const OST_PX := 0.95        # ostacoli dell'utente (assets/bosco/ostacolo_*.png), px -> unita' come s*7 del vecchio tronco
+const OST_PX := 0.95        # ostacoli dell'utente (assets/capitolo2_bosco/ostacolo_*.png), px -> unita' come s*7 del vecchio tronco
 const CART_EXTRA := 500.0   # velocita' propria del carretto verso di noi
 const FAR_Z := 4300.0
 # Katana in prima persona: perno = punto tra le due mani nell'immagine, posizione e scala a schermo
@@ -216,22 +216,22 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # sprite lontani senza sfarfallio
 	for n in ["sky", "clouds", "mountains_far", "hills_pagoda", "treeline"]:
-		bg[n] = load("res://assets/ch2/%s.png" % n)
-	katana_tex = load("res://assets/sprites/katana_corsa_dx.png")
+		bg[n] = load("res://assets/capitolo2_bosco/%s.png" % n)
+	katana_tex = load("res://assets/capitolo2_bosco/katana_corsa_dx.png")
 	for nm in ["duello_ninja_sx", "duello_ninja_dx", "duello_katana", "duello_mano", "duello_cielo"]:
-		duel_tex[nm] = load("res://assets/sprites/%s.png" % nm)
-	hand_tex = load("res://assets/sprites/mano_sx.png")
+		duel_tex[nm] = load("res://assets/capitolo2_bosco/%s.png" % nm)
+	hand_tex = load("res://assets/capitolo2_bosco/mano_sx.png")
 	for n in tree_names + ["fern_0", "fern_1", "fern_2", "fern_3", "rock"]:
-		bosco[n] = load("res://assets/bosco/%s.png" % n)
-		bosco[n + "_sil"] = load("res://assets/bosco/%s_sil.png" % n)
+		bosco[n] = load("res://assets/capitolo2_bosco/%s.png" % n)
+		bosco[n + "_sil"] = load("res://assets/capitolo2_bosco/%s_sil.png" % n)
 	for i in 12:
-		bosco["calesse_%d" % i] = load("res://assets/bosco/calesse_%d.png" % i)
-		bosco["calesse_%d_sil" % i] = load("res://assets/bosco/calesse_%d_sil.png" % i)
+		bosco["calesse_%d" % i] = load("res://assets/capitolo2_bosco/calesse_%d.png" % i)
+		bosco["calesse_%d_sil" % i] = load("res://assets/capitolo2_bosco/calesse_%d_sil.png" % i)
 	for i in 8:
-		bosco["ostacolo_%d" % i] = load("res://assets/bosco/ostacolo_%d.png" % i)
-		bosco["ostacolo_%d_sil" % i] = load("res://assets/bosco/ostacolo_%d_sil.png" % i)
-	bosco["canopy"] = load("res://assets/bosco/canopy.png")
-	bosco["background"] = load("res://assets/bosco/background.png")
+		bosco["ostacolo_%d" % i] = load("res://assets/capitolo2_bosco/ostacolo_%d.png" % i)
+		bosco["ostacolo_%d_sil" % i] = load("res://assets/capitolo2_bosco/ostacolo_%d_sil.png" % i)
+	bosco["canopy"] = load("res://assets/capitolo2_bosco/canopy.png")
+	bosco["background"] = load("res://assets/capitolo2_bosco/background.png")
 	demo = "--demo" in OS.get_cmdline_user_args()
 	load_high_score()
 	# camera con un filo di zoom: lascia margine al tremolio senza mostrare i bordi

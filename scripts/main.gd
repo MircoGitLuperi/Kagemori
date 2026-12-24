@@ -76,7 +76,7 @@ var cloud_x := 0.0
 var anim_time := 0.0
 var throw_anim := 0.0
 var bg: Dictionary = {}
-var hero_tex: Texture2D = preload("res://assets/ui/hero_title.png")
+var hero_tex: Texture2D = preload("res://assets/comuni/hero_title.png")
 
 var hideouts: Array = []
 var decor: Array = []
@@ -115,7 +115,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS  # sprite lontani senza sfarfallio
 	for n in ["sky", "clouds", "mountains", "treeline", "ground"]:
-		bg[n] = load("res://assets/ch1/%s.png" % n)
+		bg[n] = load("res://assets/capitolo1_castello/%s.png" % n)
 	load_high_score()
 	build_decor()      # prima dei nascondigli: a parita' di profondita' stanno dietro
 	build_hideouts()
@@ -179,7 +179,7 @@ func build_hideouts() -> void:
 
 func build_decor() -> void:
 	battlement = Sprite2D.new()
-	battlement.texture = load("res://assets/ch1/battlement.png")
+	battlement.texture = load("res://assets/capitolo1_castello/battlement.png")
 	battlement.centered = false
 	battlement.z_index = 35
 	add_child(battlement)

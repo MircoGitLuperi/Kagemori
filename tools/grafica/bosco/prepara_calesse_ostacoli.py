@@ -1,10 +1,10 @@
 """Ritaglia i disegni dell'utente per il capitolo 2 (copia di prova del bosco).
 
-- assets/bosco/calesse_fronte_passo.png (griglia 6x2, 12 fotogrammi del passo)
-    -> assets/bosco/calesse_0..11.png (+ _sil): stesso riquadro per tutti, base in basso,
+- assets/capitolo2_bosco/calesse_fronte_passo.png (griglia 6x2, 12 fotogrammi del passo)
+    -> assets/capitolo2_bosco/calesse_0..11.png (+ _sil): stesso riquadro per tutti, base in basso,
        ridotti a CALESSE_H px di altezza (1 px = 1 unita' del disegno).
-- assets/sprites/ostacoli.png (2 colonne x 4 righe, 8 ostacoli)
-    -> assets/bosco/ostacolo_0..7.png (+ _sil), tutti con la stessa riduzione OST_K.
+- originale_ostacoli.png (qui accanto) (2 colonne x 4 righe, 8 ostacoli)
+    -> assets/capitolo2_bosco/ostacolo_0..7.png (+ _sil), tutti con la stessa riduzione OST_K.
 
 Le *_sil.png sono sagome bianche con lo stesso alfa, per la foschia (draw_bosco).
 Uso: python tools/grafica/bosco/prepara_calesse_ostacoli.py
@@ -15,8 +15,8 @@ import numpy as np
 from PIL import Image
 
 RADICE = Path(__file__).resolve().parents[3]   # cartella del progetto Godot
-BOSCO = RADICE / "assets" / "bosco"
-SPRITES = RADICE / "assets" / "sprites"
+BOSCO = RADICE / "assets" / "capitolo2_bosco"
+SPRITES = Path(__file__).resolve().parent      # originale_ostacoli.png
 
 CALESSE_H = 680   # altezza finale del calesse (cappello -> zoccoli) in unita' del disegno
 OST_K = 0.40      # riduzione degli ostacoli (il mucchio piu' largo ~380 unita')
@@ -59,7 +59,7 @@ def calesse() -> None:
 
 
 def ostacoli() -> None:
-    im = Image.open(SPRITES / "ostacoli.png").convert("RGBA")
+    im = Image.open(SPRITES / "originale_ostacoli.png").convert("RGBA")
     W, H = im.size
     n = 0
     for col in range(2):

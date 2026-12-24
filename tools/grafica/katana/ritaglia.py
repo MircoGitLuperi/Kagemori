@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-SPRITES = HERE.parents[2] / "assets" / "sprites"     # dove finiscono i due sprite nel gioco
+SPRITES = HERE.parents[2] / "assets" / "capitolo2_bosco"     # dove finiscono i due sprite nel gioco
 
 if "--rembg" in sys.argv:
     from rembg import remove, new_session

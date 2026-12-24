@@ -2,7 +2,7 @@
 
 1. rembg (birefnet-general) toglie lo sfondo (pagoda, cielo, muretto) -> rembg_birefnet-general.png
    (si rifa' con --rembg).
-2. Strati (stessa tela, ridotti di K), in assets/sprites:
+2. Strati (stessa tela, ridotti di K), in assets/capitolo2_bosco:
    - duello_katana.png    : la tua lama + tsuba + mano destra
    - duello_mano.png      : mano sinistra aperta, con la manica allungata fino al bordo basso
    - duello_ninja_sx.png  : ninja di sinistra (con le scintille dalla sua parte)
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = Path(__file__).resolve().parent
-SPRITES = HERE.parents[2] / "assets" / "sprites"
+SPRITES = HERE.parents[2] / "assets" / "capitolo2_bosco"
 K = 0.75          # riduzione finale
 EXTRA = 420       # righe aggiunte sotto (manica che esce dal bordo)
 

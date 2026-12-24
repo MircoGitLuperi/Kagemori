@@ -5,25 +5,29 @@ extends Node2D
 #  dai 4 sentieri (alto, basso, sinistra, destra): quando entrano nel cerchio lampeggiano
 #  di rosso (telegrafo) e poi attaccano. SWIPE verso un nemico = pugno o calcio.
 #  - scagnozzo: 1 colpo; corazzato: 2 swipe di seguito; veloce: telegrafo corto;
-#  - ninja lanciatore: resta lontano e lancia shuriken, swipe verso di lui per rimandarglielo;
-#  - contadini in fuga: attraversano la piazza, NON vanno colpiti.
-#  Il samurai alleato si carica ogni 10 colpi di fila: toccalo e scegli un lato
-#  (secondo tocco o swipe) per un fendente che spazza tutti i nemici di quel lato.
+#  - (il ninja lanciatore di shuriken e' stato tolto: il codice resta ma non nasce piu')
+#  Il samurai alleato resta nascosto: si carica con 20 colpi a segno (barra sotto i cuori) e,
+#  quando un nemico sta per colpire l'Erede, sbuca dal fumo e spazza tutti i nemici di quel lato.
 #  Ondate numerate; dopo l'ondata 10 la scena finale, poi ondate senza fine.
 #
-#  Grafica: se in assets/ch3/ ci sono i disegni (piazza.png, erede_*.png, scagnozzo*.png,
-#  ninja_lanciatore.png, contadino.png, samurai_ally.png: strisce orizzontali da 3
+#  Grafica: se in assets/capitolo3_villaggio/ ci sono i disegni (piazza.png, erede_*.png, scagnozzo*.png,
+#  ninja_lanciatore.png, samurai_ally.png: strisce orizzontali da 3
 #  fotogrammi) usa quelli; altrimenti segnaposto con gli sprite gia' esistenti.
-#  Prove: -- --demo (gioca da solo), --ondata N (parte dall'ondata N), --perdi (la demo sbaglia)
+#  Prove: -- --demo (gioca da solo), --ondata N (parte dall'ondata N), --perdi (la demo sbaglia),
+#         --samurai (il samurai parte gia' carico)
 # ---------------------------------------------------------------
 
 const W := 720.0
 const H := 1280.0
 const C := Vector2(360.0, 720.0)        # piedi dell'Erede, centro della piazza
-const R_RING := 185.0                   # cerchio di combattimento
+const R_RING := 125.0                   # cerchio di combattimento disegnato attorno all'Erede
+# dove si fermano gli scagnozzi per colpire (alto, destra, basso, sinistra): a contatto con l'Erede
+const MELEE_DIST := [78.0, 98.0, 88.0, 98.0]
 const HIT_EARLY := 50.0                 # si puo' colpire anche un filo prima che entri nel cerchio
 const QUEUE_GAP := 78.0                 # distanza tra nemici in fila sullo stesso sentiero
 const SPR_K := 2.5                      # scala degli sprite dei ninja (46 px logici -> ~115 px)
+const EREDE_H := 150.0                  # altezza del fotogramma dei disegni dell'Erede
+const ENEMY_H := 120.0                  # altezza del fotogramma dei disegni degli scagnozzi
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -47,7 +51,7 @@ const CIVILIANS := ["Bambino_girandola_camminata", "Contadina_gerla_camminata",
 const INTRO_PAGES := [
 	"Il samurai ha seguito le tracce fino a un piccolo villaggio di campagna. La discendente della stirpe reale e' li': una ragazza che vive con la sua famiglia tra i campi di riso.",
 	"Ma l'Ombra Rossa l'ha trovata per prima. I suoi scagnozzi arrivano da ogni sentiero.\n\nL'Erede non ha armi: solo pugni e calci.",
-	"SWIPE verso un nemico quando lampeggia di ROSSO.\nCorazzati: due swipe di seguito.\nShuriken: swipe verso il lanciatore per rimandarglielo.\nNon colpire i contadini!\n\nOgni 10 colpi di fila tocca il SAMURAI e scegli un lato.",
+	"SWIPE verso un nemico quando lampeggia di ROSSO.\nCorazzati: due swipe di seguito.\n\nIl SAMURAI veglia nascosto: dopo 20 colpi a segno, se un nemico sta per colpirti interviene lui.",
 ]
 
 var state: State = State.INTRO
@@ -55,6 +59,7 @@ var story_page := 0
 var clock := 0.0
 var demo := false
 var demo_fail := false
+var test_sam := false
 
 var score := 0
 var high_score := 0
@@ -67,14 +72,12 @@ var spawn_t := 0.0
 var wave_pause := 0.0
 var finale_done := false
 var endless := false
-var peasant_t := 6.0
 var hurt_t := 0.0
 var flash := 0.0
 var gameover_t := -1.0
 
 var enemies: Array = []
 var shurikens: Array = []
-var peasants: Array = []
 var effects: Array = []
 
 # Erede: animazione in corso
@@ -85,9 +88,10 @@ var anim_dur := 0.2
 var swipe_cd := 0.0
 
 # samurai alleato
-const SAM_POS := Vector2(610.0, 1040.0)
+const SAM_CHARGE := 20                      # colpi a segno per caricarlo (non serve farli di fila)
 const SAM_H := 175.0
 var sam_ready := false
+var sam_charge := 0
 var choosing := false
 var sam_strike_t := -1.0
 var sam_strike_dir := 0
@@ -105,7 +109,7 @@ var trail: Array = []
 var demo_t := 0.0
 
 # grafica
-var tex3: Dictionary = {}       # disegni dell'utente in assets/ch3 (se ci sono)
+var tex3: Dictionary = {}       # disegni dell'utente in assets/capitolo3_villaggio (se ci sono)
 var samurai_tex: Texture2D
 var camera: ShakeCamera
 var hud: CanvasLayer
@@ -122,15 +126,16 @@ var banner_timer := 0.0
 func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "contadino", "samurai_ally"]:
-		var p := "res://assets/ch3/%s.png" % n
+	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_hurt",
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally"]:
+		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
-	samurai_tex = load("res://assets/sprites/Samurai_fronte.png")
+	samurai_tex = load("res://assets/comuni/Samurai_fronte.png")
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
 	demo_fail = "--perdi" in args
+	test_sam = "--samurai" in args
 	load_high_score()
 	camera = ShakeCamera.new()
 	camera.position = Vector2(W, H) * 0.5
@@ -168,9 +173,6 @@ func tele_time() -> float:
 
 func pick_kind() -> int:
 	var r := randf()
-	if wave >= 5 and r < minf(0.12 + 0.02 * (wave - 5), 0.25) and count_kind(Kind.THROWER) < (1 if wave < 9 else 2):
-		return Kind.THROWER
-	r = randf()
 	if wave >= 3 and r < minf(0.2 + 0.03 * (wave - 3), 0.35):
 		return Kind.ARMOR
 	r = randf()
@@ -316,9 +318,9 @@ func new_game(start_wave_n: int) -> void:
 	best_combo = 0
 	enemies.clear()
 	shurikens.clear()
-	peasants.clear()
 	effects.clear()
-	sam_ready = false
+	sam_ready = test_sam
+	sam_charge = 0
 	choosing = false
 	sam_strike_t = -1.0
 	hurt_t = 0.0
@@ -335,7 +337,6 @@ func start_wave(n: int) -> void:
 	wave = n
 	to_spawn = wave_count()
 	spawn_t = 1.6
-	peasant_t = randf_range(3.0, 7.0)
 	wave_pause = 0.0
 	show_banner("ONDATA %d" % wave)
 	update_hud()
@@ -368,7 +369,6 @@ func start_finale() -> void:
 	finale_t = 0.0
 	finale_done = true
 	choosing = false
-	peasants.clear()
 	Fx.celebrate(self, C + Vector2(0, -80), 50)
 	show_banner("Il villaggio e' salvo!", 3.0)
 
@@ -422,14 +422,9 @@ func update_playing(delta: float) -> void:
 		if to_spawn > 0 and spawn_t <= 0.0:
 			spawn_group()
 			spawn_t = spawn_interval() * randf_range(0.8, 1.2)
-		peasant_t -= dt
-		if peasant_t <= 0.0:
-			spawn_peasant()
-			peasant_t = randf_range(5.0, 9.0)
 
 	update_enemies(dt)
 	update_shurikens(dt)
-	update_peasants(dt)
 
 	if wave_pause <= 0.0 and wave_cleared() and gameover_t < 0.0 and sam_strike_t < 0.0:
 		if wave == FINALE_WAVE and not finale_done:
@@ -478,7 +473,7 @@ func spawn_enemy(d: int, k: int) -> void:
 		sp *= 0.8
 	enemies.append({"kind": k, "dir": d, "dist": SPAWN_DIST[d], "st": St.RUN, "t": 0.0,
 			"hp": 2 if k == Kind.ARMOR else 1, "speed": sp, "tele": tl, "anim": randf() * 6.0,
-			"throw_t": 1.0, "winding": false, "flip": randf() < 0.5})
+			"throw_t": 1.0, "winding": false, "throw_anim": 0.0, "flip": randf() < 0.5})
 
 
 func enemy_pos(e) -> Vector2:
@@ -490,9 +485,10 @@ func update_enemies(dt: float) -> void:
 	for e in enemies:
 		e.t += dt
 		e.anim += dt
+		e.throw_anim = maxf(float(e.throw_anim) - dt, 0.0)
 		match e.st:
 			St.RUN:
-				var limit: float = THROW_DIST[e.dir] if e.kind == Kind.THROWER else R_RING
+				var limit: float = THROW_DIST[e.dir] if e.kind == Kind.THROWER else MELEE_DIST[e.dir]
 				# non sorpassa chi gli sta davanti sullo stesso sentiero
 				for o in enemies:
 					if o != e and o.dir == e.dir and o.dist < e.dist and o.st != St.DEAD and o.st != St.FLEE and o.kind != Kind.THROWER:
@@ -503,7 +499,7 @@ func update_enemies(dt: float) -> void:
 						e.st = St.AIM
 						e.t = 0.0
 						e.throw_t = 0.6
-				elif e.dist <= R_RING + 0.5:
+				elif e.dist <= float(MELEE_DIST[e.dir]) + 0.5:
 					e.st = St.TELE
 					e.t = 0.0
 					Fx.ring(self, enemy_pos(e) + Vector2(0, -50), Color(1, 0.25, 0.2), 20.0, 70.0, 0.25, 6.0)
@@ -512,7 +508,7 @@ func update_enemies(dt: float) -> void:
 					e.st = St.ATK
 					e.t = 0.0
 			St.ATK:
-				if e.t >= 0.2:
+				if e.t >= 0.2 and not sam_save(e.dir):
 					lose_heart(enemy_pos(e) + Vector2(0, -60), "Colpita!")
 					e.st = St.FLEE
 					e.t = 0.0
@@ -525,6 +521,7 @@ func update_enemies(dt: float) -> void:
 							"back": false, "from": e, "spin": 0.0})
 					e.throw_t = maxf(2.6 - 0.1 * (wave - 5), 1.4)
 					e.winding = false
+					e.throw_anim = 0.25
 					Fx.throw_puff(self, enemy_pos(e) + Vector2(0, -60))
 			St.DEAD:
 				e.dist = float(e.dist) + 260.0 * dt * maxf(1.0 - e.t * 2.0, 0.0)
@@ -572,11 +569,15 @@ func kill_enemy(e, text: String = "") -> void:
 	check_combo()
 
 
+# ogni colpo a segno carica il samurai (durante il suo fendente no)
 func check_combo() -> void:
-	if combo > 0 and combo % 10 == 0 and not sam_ready:
+	if sam_ready or sam_strike_t >= 0.0:
+		return
+	sam_charge += 1
+	if sam_charge >= SAM_CHARGE:
 		sam_ready = true
-		Fx.celebrate(self, SAM_POS + Vector2(0, -SAM_H * 0.6), 30)
-		show_banner("Il samurai e' pronto!\nToccalo!", 1.8)
+		Fx.celebrate(self, Vector2(100, 200), 20)
+		show_banner("Il samurai veglia su di te!", 1.6)
 
 
 func lose_heart(at: Vector2, text: String) -> void:
@@ -595,38 +596,6 @@ func lose_heart(at: Vector2, text: String) -> void:
 		gameover_t = 0.0
 
 
-# ------------------------- CONTADINI -------------------------
-
-func spawn_peasant() -> void:
-	var from_left := randf() < 0.5
-	var off := randf_range(115.0, 165.0) * (1.0 if randf() < 0.5 else -1.0)
-	peasants.append({"v": randi() % CIVILIANS.size(), "x": -50.0 if from_left else W + 50.0,
-			"y": C.y + off, "vx": randf_range(120.0, 160.0) * (1.0 if from_left else -1.0), "t": 0.0, "hit": -1.0})
-
-
-func update_peasants(dt: float) -> void:
-	var keep: Array = []
-	for p in peasants:
-		p.t += dt
-		if p.hit >= 0.0:
-			p.hit += dt
-			if p.hit > 0.8:
-				continue
-		else:
-			p.x = float(p.x) + float(p.vx) * dt
-			if p.x < -80.0 or p.x > W + 80.0:
-				continue
-		keep.append(p)
-	peasants = keep
-
-
-func peasant_dir(p) -> int:
-	var v := Vector2(p.x, p.y) - C
-	if absf(v.x) > absf(v.y):
-		return Dir.RIGHT if v.x > 0.0 else Dir.LEFT
-	return Dir.DOWN if v.y > 0.0 else Dir.UP
-
-
 # ------------------------- COLPI DELL'EREDE -------------------------
 
 func set_anim(a: String, d: int, dur: float) -> void:
@@ -636,7 +605,7 @@ func set_anim(a: String, d: int, dur: float) -> void:
 	anim_dur = dur
 
 
-# Swipe in direzione d: colpisce la cosa piu' vicina su quel lato (nemico, shuriken... o contadino!)
+# Swipe in direzione d: colpisce la cosa piu' vicina su quel lato (nemico o shuriken)
 func strike(d: int) -> void:
 	if swipe_cd > 0.0 or hurt_t > 0.35:
 		return
@@ -647,7 +616,7 @@ func strike(d: int) -> void:
 	for e in enemies:
 		if e.dir != d or e.kind == Kind.THROWER:
 			continue
-		var ok: bool = e.st == St.TELE or (e.st == St.ATK and e.t < 0.07) or (e.st == St.RUN and e.dist <= R_RING + HIT_EARLY)
+		var ok: bool = e.st == St.TELE or (e.st == St.ATK and e.t < 0.07) or (e.st == St.RUN and e.dist <= float(MELEE_DIST[e.dir]) + HIT_EARLY)
 		if ok and e.dist < best_d:
 			best = e
 			best_d = e.dist
@@ -657,19 +626,12 @@ func strike(d: int) -> void:
 			best = s
 			best_d = s.dist
 			best_type = "shuriken"
-	for p in peasants:
-		if p.hit < 0.0 and peasant_dir(p) == d:
-			var pd := (Vector2(p.x, p.y) - C).length()
-			if pd < R_RING + 10.0 and pd < best_d:
-				best = p
-				best_d = pd
-				best_type = "peasant"
-	# pugno da vicino, calcio piu' lontano (o in alto/basso a lunga gittata)
-	var reach := best_d if best != null else R_RING
-	if reach > 175.0 or d == Dir.DOWN:
+	# in alto/basso calcio volante; ai lati pugni, calcio se e' ancora un po' lontano (o ogni tanto)
+	var reach := best_d if best != null else 0.0
+	if d == Dir.UP or d == Dir.DOWN or reach > float(MELEE_DIST[d]) + 25.0 or randf() < 0.3:
 		set_anim("kick", d, 0.24)
 	else:
-		set_anim("punch_dx" if (d == Dir.RIGHT or (d == Dir.UP and randf() < 0.5)) else "punch_sx", d, 0.2)
+		set_anim("punch_dx" if randf() < 0.5 else "punch_sx", d, 0.2)
 	var dv: Vector2 = DIR_VEC[d]
 	match best_type:
 		"enemy":
@@ -697,55 +659,56 @@ func strike(d: int) -> void:
 			Fx.hit(self, sp, 0.6, dv)
 			add_text(sp + Vector2(-40, -40), "Deviato!", Color(0.7, 0.95, 1.0))
 			check_combo()
-		"peasant":
-			best.hit = 0.0
-			lose_heart(Vector2(best.x, best.y) + Vector2(0, -60), "Un contadino!")
 		_:
 			pass
 
 
 # ------------------------- SAMURAI ALLEATO -------------------------
 
-func sam_rect() -> Rect2:
-	return Rect2(SAM_POS + Vector2(-80, -SAM_H - 10), Vector2(160, SAM_H + 30))
+# Un nemico sta per colpire dal lato d: se il samurai e' carico interviene lui (niente cuore perso)
+func sam_save(d: int) -> bool:
+	if not sam_ready or sam_strike_t >= 0.0 or state != State.PLAYING or gameover_t >= 0.0:
+		return false
+	sam_strike(d)
+	return true
 
 
 func sam_strike(d: int) -> void:
 	choosing = false
-	sam_ready = false
 	sam_strike_t = 0.0
 	sam_strike_dir = d
+	var dv: Vector2 = DIR_VEC[d]
+	# sbuca dal fumo e spazza subito tutti i nemici di quel lato
+	Fx.throw_puff(self, sam_draw_pos() + Vector2(0, -80))
+	Fx.ring(self, sam_draw_pos() + Vector2(0, -80), Color(1, 0.9, 0.5), 20.0, 120.0, 0.3, 8.0)
+	camera.add_trauma(0.7)
+	Juice.hit_stop(0.08)
+	Fx.slash(self, C + dv * 140.0 + Vector2(0, -60), dv.orthogonal(), 1.6, 2.2)
+	for e in enemies:
+		if e.dir == d and e.st != St.DEAD and e.st != St.FLEE:
+			kill_enemy(e, "Samurai!")
+	shurikens = shurikens.filter(func(s): return s.dir != d)
+	add_text(C + Vector2(-60, -230), "Il samurai!", Color(1, 0.9, 0.4))
+	# poi si ricarica da zero
+	sam_ready = false
+	sam_charge = 0
 
 
 func update_sam_strike(delta: float) -> void:
 	var before := sam_strike_t
 	sam_strike_t += delta
-	var d := sam_strike_dir
-	if before < 0.16 and sam_strike_t >= 0.16:
-		# il fendente: spazza tutti i nemici e gli shuriken di quel lato
-		camera.add_trauma(0.7)
-		Juice.hit_stop(0.08)
-		var dv: Vector2 = DIR_VEC[d]
-		Fx.slash(self, C + dv * 300.0 + Vector2(0, -60), dv.orthogonal(), 1.6, 2.2)
-		for e in enemies:
-			if e.dir == d and e.st != St.DEAD and e.st != St.FLEE:
-				kill_enemy(e, "Samurai!")
-		shurikens = shurikens.filter(func(s): return s.dir != d)
+	if before < 0.55 and sam_strike_t >= 0.55:
+		Fx.throw_puff(self, sam_draw_pos() + Vector2(0, -80))   # sparisce di nuovo nel fumo
 	if sam_strike_t >= 0.7:
 		sam_strike_t = -1.0
 
 
+# dove compare il samurai: accanto all'Erede, dal lato dell'attacco
 func sam_draw_pos() -> Vector2:
-	if sam_strike_t < 0.0:
-		return SAM_POS
 	var dv: Vector2 = DIR_VEC[sam_strike_dir]
-	var target := C + dv * 250.0 + dv.orthogonal() * 60.0 + Vector2(0, 40)
-	var k := sam_strike_t / 0.7
-	if k < 0.25:
-		return SAM_POS.lerp(target, ease_out(k / 0.25))
-	if k < 0.65:
-		return target
-	return target.lerp(SAM_POS, ease_out((k - 0.65) / 0.35))
+	if sam_strike_dir == Dir.UP or sam_strike_dir == Dir.DOWN:
+		return C + Vector2(95, dv.y * 40.0 + 10.0)
+	return C + Vector2(dv.x * 60.0, 30.0)
 
 
 static func ease_out(x: float) -> float:
@@ -789,7 +752,7 @@ func finale_hero_pos() -> Vector2:
 func finale_sam_pos() -> Vector2:
 	var near := C + Vector2(95, 10)
 	var k1 := ease_out((finale_t - 0.6) / 1.5)
-	var p := SAM_POS.lerp(near, k1)
+	var p := Vector2(W + 90.0, C.y + 120.0).lerp(near, k1)
 	var k2 := clampf((finale_t - 5.6) / 3.0, 0.0, 1.0)
 	return p.lerp(Vector2(C.x + 60, -80), k2 * k2)
 
@@ -810,8 +773,6 @@ func _input(event: InputEvent) -> void:
 			d = Dir.DOWN
 		elif kc == KEY_LEFT or kc == KEY_A:
 			d = Dir.LEFT
-		elif kc == KEY_SPACE and sam_ready and sam_strike_t < 0.0:
-			choosing = not choosing
 		if d >= 0:
 			on_swipe(d)
 		return
@@ -841,24 +802,11 @@ func _input(event: InputEvent) -> void:
 
 
 func on_swipe(d: int) -> void:
-	if choosing:
-		sam_strike(d)
-	else:
-		strike(d)
+	strike(d)
 
 
-func on_tap(p: Vector2) -> void:
-	if choosing:
-		var v := p - C
-		if sam_rect().has_point(p):
-			choosing = false      # tocco di nuovo sul samurai: annulla
-			return
-		if absf(v.x) > absf(v.y):
-			sam_strike(Dir.RIGHT if v.x > 0.0 else Dir.LEFT)
-		else:
-			sam_strike(Dir.DOWN if v.y > 0.0 else Dir.UP)
-	elif sam_ready and sam_strike_t < 0.0 and sam_rect().has_point(p):
-		choosing = true
+func on_tap(_p: Vector2) -> void:
+	pass      # il samurai ora interviene da solo
 
 
 # ------------------------- DEMO -------------------------
@@ -867,24 +815,6 @@ func demo_ai(delta: float) -> void:
 	demo_t -= delta
 	if demo_t > 0.0:
 		return
-	if sam_ready and sam_strike_t < 0.0:
-		# usa il samurai sul lato piu' affollato
-		var counts := [0, 0, 0, 0]
-		for e in enemies:
-			if e.st != St.DEAD and e.st != St.FLEE:
-				counts[e.dir] += 1
-		var bd := 0
-		for d in 4:
-			if counts[d] > counts[bd]:
-				bd = d
-		if counts[bd] >= 2:
-			if not choosing:
-				on_tap(SAM_POS + Vector2(0, -80))
-				demo_t = 0.4
-			else:
-				on_swipe(bd)
-				demo_t = 0.3
-			return
 	for s in shurikens:
 		if not s.back and s.dist < 260.0:
 			on_swipe(s.dir)
@@ -943,11 +873,10 @@ func _draw() -> void:
 		items.append({"y": finale_sam_pos().y, "f": "sam"})
 	else:
 		items.append({"y": C.y, "f": "hero"})
-		items.append({"y": sam_draw_pos().y, "f": "sam"})
+		if sam_strike_t >= 0.0:
+			items.append({"y": sam_draw_pos().y, "f": "sam"})
 		for e in enemies:
 			items.append({"y": enemy_pos(e).y, "f": "enemy", "e": e})
-		for p in peasants:
-			items.append({"y": float(p.y), "f": "peasant", "p": p})
 	items.sort_custom(func(a, b): return a.y < b.y)
 	for it in items:
 		match it.f:
@@ -957,8 +886,6 @@ func _draw() -> void:
 				draw_samurai(finale_sam_pos() if state == State.FINALE else sam_draw_pos())
 			"enemy":
 				draw_enemy(it.e)
-			"peasant":
-				draw_peasant(it.p)
 			"family":
 				var fp: Vector2 = finale_family_pos(it.i)
 				var walking: bool = finale_t < 0.5 + it.i * 0.25 + 1.6
@@ -976,7 +903,7 @@ func _draw() -> void:
 		draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(0.9, 0.1, 0.1, 0.28 * flash * Juice.flash_scale()))
 
 
-# Segnaposto della piazza (finche' non c'e' assets/ch3/piazza.png): prato, campi, sentieri,
+# Segnaposto della piazza (finche' non c'e' assets/capitolo3_villaggio/piazza.png): prato, campi, sentieri,
 # piazza di terra battuta, case di legno e un pozzo.
 func draw_background() -> void:
 	if tex3.has("piazza"):
@@ -1066,7 +993,7 @@ func shadow(p: Vector2, w: float) -> void:
 
 
 # Erede: segnaposto disegnato da codice (ragazza in kimono rosso con lo chignon),
-# finche' non ci sono i disegni assets/ch3/erede_*.png
+# finche' non ci sono i disegni assets/capitolo3_villaggio/erede_*.png
 func draw_erede(f: Vector2) -> void:
 	shadow(f, 34.0)
 	var k := clampf(anim_t / anim_dur, 0.0, 1.0)
@@ -1075,9 +1002,11 @@ func draw_erede(f: Vector2) -> void:
 	var hurt := anim == "hurt"
 	var tint := Color(1, 0.55, 0.55) if hurt and int(anim_t * 20.0) % 2 == 0 else Color.WHITE
 	var tex_name := "erede_" + anim
+	if anim == "kick" and (anim_dir == Dir.UP or anim_dir == Dir.DOWN) and tex3.has("erede_kick_volante"):
+		tex_name = "erede_kick_volante"
 	if tex3.has(tex_name) or tex3.has("erede_idle"):
 		var nm := tex_name if tex3.has(tex_name) else "erede_idle"
-		draw_strip(nm, int(k * 2.99) if anim != "idle" else int(clock * 4.0), f, 130.0, anim_dir == Dir.LEFT, tint)
+		draw_strip(nm, int(k * 2.99) if anim != "idle" else int(clock * 4.0), f, EREDE_H, anim_dir == Dir.LEFT, tint)
 		return
 	var breathe := sin(clock * 3.0) * 1.5
 	var lean := dv * 10.0 * ext if not hurt else -dv * 8.0
@@ -1154,12 +1083,12 @@ func limb(a: Vector2, b: Vector2, w: float, col: Color) -> void:
 
 
 # Striscia orizzontale di 3 fotogrammi dai disegni dell'utente, piedi in `f`, alta `h` px
-func draw_strip(nm: String, frame: int, f: Vector2, h: float, flip: bool, col: Color) -> void:
+func draw_strip(nm: String, frame: int, f: Vector2, h: float, flip: bool, col: Color, rot := 0.0) -> void:
 	var t: Texture2D = tex3[nm]
 	var fw := t.get_width() / 3.0
 	var fh := float(t.get_height())
 	var s := h / fh
-	draw_set_transform(f, 0.0, Vector2(s * (-1.0 if flip else 1.0), s))
+	draw_set_transform(f, rot, Vector2(s * (-1.0 if flip else 1.0), s))
 	draw_texture_rect_region(t, Rect2(-fw * 0.5, -fh, fw, fh), Rect2(posmod(frame, 3) * fw, 0, fw, fh), col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -1183,22 +1112,37 @@ func draw_enemy(e) -> void:
 	var atk_name := "fast_attack" if e.kind == Kind.FAST else "ninja_attack"
 	var death_name := "fast_death" if e.kind == Kind.FAST else "ninja_death"
 	var user_name: String = ["scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore"][e.kind]
-	if e.kind == Kind.ARMOR:
+	var drawn: bool = tex3.has(user_name)
+	if not drawn and e.kind == Kind.ARMOR:
 		col *= Color(0.72, 0.78, 0.88)
-	elif e.kind == Kind.THROWER:
+	elif not drawn and e.kind == Kind.THROWER:
 		col *= Color(0.7, 0.95, 0.72)
 	col.a = a
+	# i disegni guardano a destra: chi arriva da destra va specchiato per guardare l'Erede
+	var face_left: bool = e.dir == Dir.RIGHT if (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) else e.flip
+	if drawn and e.st == St.DEAD:
+		# cade all'indietro e svanisce
+		var dk: float = clampf(e.t / 0.6, 0.0, 1.0)
+		draw_strip(user_name, 1, p, ENEMY_H, face_left, Color(1, 1, 1, 1.0 - dk * 0.75),
+				(0.9 if face_left else -0.9) * minf(dk * 1.6, 1.0))
+		return
 	if e.st == St.DEAD:
 		var dk: float = clampf(e.t / 0.6, 0.0, 1.0)
 		Sprites.draw(self, death_name, int(dk * 3.99), p, SPR_K, e.flip, Color(1, 1, 1, 1.0 - dk * 0.6))
 		return
-	if tex3.has(user_name):
-		var fr := int(e.anim * 8.0)
+	if drawn:
+		# 0 = corsa (con saltello), 1 = carica, 2 = colpo / lancio
+		var fr := 0
+		var bob := 0.0
 		if e.st == St.ATK:
 			fr = 2
 		elif tele:
 			fr = 1
-		draw_strip(user_name, fr, p, 120.0, e.flip, col)
+		elif e.kind == Kind.THROWER and e.throw_anim > 0.0:
+			fr = 2
+		elif e.st == St.RUN or e.st == St.FLEE:
+			bob = absf(sin(e.anim * 14.0)) * 6.0
+		draw_strip(user_name, fr, p - Vector2(0, bob), ENEMY_H, (not face_left) if e.st == St.FLEE else face_left, col)
 	elif e.st == St.ATK:
 		Sprites.draw(self, atk_name, int(e.t / 0.2 * 3.0) + 1, p, SPR_K * 0.77, e.flip, col)
 	elif e.st == St.TELE:
@@ -1226,39 +1170,34 @@ func draw_armor(p: Vector2, hp: int, a: float) -> void:
 		draw_polyline(PackedVector2Array([p + Vector2(-6, -92), p + Vector2(4, -80), p + Vector2(-4, -70), p + Vector2(6, -58)]), Color(0.1, 0.1, 0.12, a), 3.0)
 
 
-func draw_peasant(pz) -> void:
-	var p := Vector2(pz.x, pz.y)
-	shadow(p, 26.0)
-	var nm: String = CIVILIANS[pz.v]
-	if pz.hit >= 0.0:
-		var k: float = clampf(pz.hit / 0.8, 0.0, 1.0)
-		Sprites.draw(self, nm, 0, p, SPR_K, pz.vx < 0.0, Color(1, 0.6, 0.6, 1.0 - k), 0.0, false, -0.4 * k * (1.0 if pz.vx > 0.0 else -1.0))
-		return
-	Sprites.draw(self, nm, int(pz.t * 10.0), p, SPR_K, pz.vx < 0.0)
-
-
 func draw_samurai(p: Vector2) -> void:
-	shadow(p, 40.0)
-	if sam_ready and state == State.PLAYING:
-		var g := 0.55 + 0.25 * sin(clock * 6.0)
-		draw_texture_rect(Fx.soft(), Rect2(p + Vector2(-110, -SAM_H - 40), Vector2(220, SAM_H + 80)), false, Color(1, 0.85, 0.3, g))
+	# durante il gioco compare solo mentre interviene: sbuca e svanisce nel fumo
+	var a := 1.0
+	if state == State.PLAYING:
+		a = clampf(sam_strike_t / 0.06, 0.0, 1.0) * clampf((0.7 - sam_strike_t) / 0.15, 0.0, 1.0)
+	shadow(p, 40.0 * a)
 	if tex3.has("samurai_ally"):
-		draw_strip("samurai_ally", int(clock * 4.0) if sam_strike_t < 0.0 else 2, p, SAM_H, false, Color.WHITE)
+		draw_strip("samurai_ally", int(clock * 4.0) if sam_strike_t < 0.0 else 2, p, SAM_H, false, Color(1, 1, 1, a))
 	else:
 		# disegno del samurai dell'utente (fronte): la figura occupa ~90% dell'altezza
 		var hgt := SAM_H / 0.9
 		var wd := hgt * samurai_tex.get_width() / samurai_tex.get_height()
-		draw_texture_rect(samurai_tex, Rect2(p + Vector2(-wd * 0.5, -hgt * 0.97), Vector2(wd, hgt)), false)
-	if state != State.PLAYING:
-		return
-	# barra della carica (10 colpi di fila)
-	var r := Rect2(p + Vector2(-60, 14), Vector2(120, 14))
+		draw_texture_rect(samurai_tex, Rect2(p + Vector2(-wd * 0.5, -hgt * 0.97), Vector2(wd, hgt)), false, Color(1, 1, 1, a))
+
+
+# barra della carica del samurai nascosto, sotto i cuori
+func draw_sam_bar() -> void:
+	var r := Rect2(Vector2(22, 186), Vector2(150, 14))
 	draw_rect(r.grow(3), INK)
-	var fill := 1.0 if sam_ready else float(combo % 10) / 10.0
-	draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), Color("#f2c94c") if sam_ready else Color("#c9a24a"))
-	if sam_ready and not choosing and sam_strike_t < 0.0:
-		draw_string_outline(ThemeDB.fallback_font, p + Vector2(-100, 64), "TOCCAMI!", HORIZONTAL_ALIGNMENT_CENTER, 200, 30, 8, INK)
-		draw_string(ThemeDB.fallback_font, p + Vector2(-100, 64), "TOCCAMI!", HORIZONTAL_ALIGNMENT_CENTER, 200, 30, Color(1, 0.9, 0.4))
+	draw_rect(r, Color(0.25, 0.22, 0.2))
+	var fill := 1.0 if sam_ready else float(sam_charge) / float(SAM_CHARGE)
+	var col := Color("#f2c94c") if sam_ready else Color("#c9a24a")
+	if sam_ready:
+		col = col.lerp(Color.WHITE, 0.25 + 0.25 * sin(clock * 6.0))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), col)
+	var txt := "SAMURAI PRONTO" if sam_ready else "SAMURAI"
+	draw_string_outline(ThemeDB.fallback_font, Vector2(184, 201), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, INK)
+	draw_string(ThemeDB.fallback_font, Vector2(184, 201), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.4) if sam_ready else Color(0.95, 0.9, 0.8))
 
 
 func draw_choose_overlay() -> void:
@@ -1298,5 +1237,7 @@ func draw_hud() -> void:
 		return
 	for i in MAX_HEARTS:
 		Sprites.draw(self, "heart", 0 if i < hearts else 1, Vector2(44 + i * 52, 150), 3.0)
+	if state == State.PLAYING:
+		draw_sam_bar()
 	if state == State.GAME_OVER or state == State.FINALE and msg_label.visible:
 		draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(0, 0, 0, 0.45))

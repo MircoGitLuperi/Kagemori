@@ -4,7 +4,7 @@ Stesso modello e stesso renderer di export_game.py (corsa/idle), con la spada im
 (render_atleta.attack_pose). Il fotogramma e' piu' grande (60x62 unita' logiche invece di 36x46)
 per la spada alzata; i piedi restano sul fondo del riquadro logico, come negli altri sprite.
 
-Uso:  python render_attacco.py                  (scrive in assets/sprites del gioco)
+Uso:  python render_attacco.py                  (scrive in assets/comuni del gioco)
       python render_attacco.py <cartella>         (scrive altrove, per provare)
       --rifai  rifa' i fotogrammi grezzi (lento, ~4 minuti) invece di riusare anteprime/attacco_grezzo
 """
