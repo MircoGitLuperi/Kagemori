@@ -126,7 +126,7 @@ var banner_timer := 0.0
 func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_hurt",
+	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_hurt",
 			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
@@ -629,7 +629,7 @@ func strike(d: int) -> void:
 	# in alto/basso calcio volante; ai lati pugni, calcio se e' ancora un po' lontano (o ogni tanto)
 	var reach := best_d if best != null else 0.0
 	if d == Dir.UP or d == Dir.DOWN or reach > float(MELEE_DIST[d]) + 25.0 or randf() < 0.3:
-		set_anim("kick", d, 0.24)
+		set_anim("kick", d, 0.36 if d == Dir.UP and tex3.has("erede_kick_dietro") else 0.24)
 	else:
 		set_anim("punch_dx" if randf() < 0.5 else "punch_sx", d, 0.2)
 	var dv: Vector2 = DIR_VEC[d]
@@ -1004,9 +1004,12 @@ func draw_erede(f: Vector2) -> void:
 	var tex_name := "erede_" + anim
 	if anim == "kick" and (anim_dir == Dir.UP or anim_dir == Dir.DOWN) and tex3.has("erede_kick_volante"):
 		tex_name = "erede_kick_volante"
+		if anim_dir == Dir.UP and tex3.has("erede_kick_dietro"):
+			tex_name = "erede_kick_dietro"     # verso l'alto si vede di spalle: tutti gli 8 fotogrammi
 	if tex3.has(tex_name) or tex3.has("erede_idle"):
 		var nm := tex_name if tex3.has(tex_name) else "erede_idle"
-		draw_strip(nm, int(k * 2.99) if anim != "idle" else int(clock * 4.0), f, EREDE_H, anim_dir == Dir.LEFT, tint)
+		var n := 8 if nm == "erede_kick_dietro" else 3
+		draw_strip(nm, int(k * (n - 0.01)) if anim != "idle" else int(clock * 4.0), f, EREDE_H, anim_dir == Dir.LEFT, tint, 0.0, n)
 		return
 	var breathe := sin(clock * 3.0) * 1.5
 	var lean := dv * 10.0 * ext if not hurt else -dv * 8.0
@@ -1082,14 +1085,14 @@ func limb(a: Vector2, b: Vector2, w: float, col: Color) -> void:
 	draw_circle(b, w * 0.5, col)
 
 
-# Striscia orizzontale di 3 fotogrammi dai disegni dell'utente, piedi in `f`, alta `h` px
-func draw_strip(nm: String, frame: int, f: Vector2, h: float, flip: bool, col: Color, rot := 0.0) -> void:
+# Striscia orizzontale di n fotogrammi (di solito 3) dai disegni dell'utente, piedi in `f`, alta `h` px
+func draw_strip(nm: String, frame: int, f: Vector2, h: float, flip: bool, col: Color, rot := 0.0, n := 3) -> void:
 	var t: Texture2D = tex3[nm]
-	var fw := t.get_width() / 3.0
+	var fw := t.get_width() / float(n)
 	var fh := float(t.get_height())
 	var s := h / fh
 	draw_set_transform(f, rot, Vector2(s * (-1.0 if flip else 1.0), s))
-	draw_texture_rect_region(t, Rect2(-fw * 0.5, -fh, fw, fh), Rect2(posmod(frame, 3) * fw, 0, fw, fh), col)
+	draw_texture_rect_region(t, Rect2(-fw * 0.5, -fh, fw, fh), Rect2(posmod(frame, n) * fw, 0, fw, fh), col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

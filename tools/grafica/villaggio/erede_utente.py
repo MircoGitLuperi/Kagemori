@@ -8,6 +8,7 @@ sullo stesso punto (piedi a terra, centro del busto) e scrive le strisce da 3 fo
   erede_kick      calcio da terra 3 -> 4 -> 6
   erede_kick_volante  calcio volante 3 -> 4 -> 8
   erede_hurt      guardia spinta all'indietro (non c'e' un disegno "colpita")
+  erede_kick_dietro  calcio volante visto da dietro, tutti gli 8 fotogrammi (colpo in alto)
 Uso: python erede_utente.py
 """
 from pathlib import Path
@@ -24,6 +25,7 @@ SHEETS = {
     "kick": "originale_Erede_calcio.png",
     "fly": "originale_Erede_calcio_volante.png",
     "wc": "originale_Erede_Wing_Chun.png",
+    "back": "originale_Erede_calcio_volante_dietro.png",   # una riga da 8, piccolo
 }
 THR = 45          # sopra questo valore il pixel e' disegno, sotto e' sfondo nero
 OUTLINE = 5       # spessore del contorno nero da tenere attorno al colore (px)
@@ -75,6 +77,55 @@ def figures(path, erase_rows=()):
     return figs
 
 
+def figures_back(path):
+    """Foglio 'vista da dietro': una sola riga di 8 figure, con scritta a sinistra e numeri sotto."""
+    rgb = np.asarray(Image.open(path).convert("RGB")).copy()
+    rgb[157:] = 0           # numeri nei cerchietti
+    rgb[:, :55] = 0         # scritta "Vista da Dietro"
+    content = rgb.max(axis=2) > THR
+    joined = ndimage.binary_dilation(content, iterations=1)   # di piu' attacca le scie alla figura dopo
+    lab, k = ndimage.label(joined)
+    sizes = ndimage.sum(joined, lab, range(1, k + 1))
+    big = [i + 1 for i, v in enumerate(sizes) if v >= 3000]
+    # le scie del calcio (pezzi piccoli) stanno a destra del piede: vanno alla figura alla loro sinistra
+    objs = ndimage.find_objects(lab)
+    owner = np.zeros_like(lab)
+    for i, v in enumerate(sizes):
+        if v < 60:
+            continue
+        x = objs[i][1].start
+        j = i + 1 if i + 1 in big else max((b for b in big if objs[b - 1][1].start <= x),
+                                             key=lambda b: objs[b - 1][1].start)
+        owner[lab == i + 1] = j
+    figs = []
+    for j in big:
+        m = owner == j
+        ys, xs = np.nonzero(m)
+        sl = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
+        c = content[sl] & m[sl]
+        sil = ndimage.binary_dilation(c, iterations=2)
+        sil = ndimage.binary_fill_holes(sil) | sil
+        alpha = ndimage.gaussian_filter(sil.astype(np.float32), 0.5)
+        alpha = np.clip(alpha * 1.15, 0, 1)
+        rgba = np.dstack([rgb[sl], (alpha * 255).astype(np.uint8)])
+        fy, fx = np.nonzero(c)
+        upper = fy < fy.min() + (fy.max() - fy.min()) * 0.55
+        figs.append(dict(img=Image.fromarray(rgba, "RGBA"), x0=sl[1].start, y0=sl[0].start,
+                         bottom=sl[0].start + fy.max(), cx=sl[1].start + fx[upper].mean()))
+    figs.sort(key=lambda f: f["x0"])
+    g = max(f["bottom"] for f in figs)
+    for f in figs:
+        f["ground"] = g
+    return figs
+
+
+def scaled(f, k):
+    """La stessa figura ingrandita di k (per portarla alla scala degli altri disegni)."""
+    im = f["img"].resize((round(f["img"].width * k), round(f["img"].height * k)), Image.LANCZOS)
+    return dict(img=im, x0=f["x0"] * k, y0=f["y0"] * k, cx=f["cx"] * k, ground=f["ground"] * k,
+                bottom=f["bottom"] * k)
+
+
 def place(f, fw, fh, dx=0, dy=0, rot=0.0, sy=1.0):
     """Mette la figura nel fotogramma: centro del busto a meta' larghezza, terra sul fondo."""
     im = f["img"]
@@ -122,7 +173,17 @@ def main():
     k = lambda i: kick[i - 1]
     v = lambda i: fly[i - 1]
     w = lambda i: wc[i - 1]
+    # vista da dietro: stessa altezza della guardia (Wing Chun 8) in piedi
+    back = figures_back(SRC / SHEETS["back"])
+    assert len(back) == 8, ("dietro", len(back))
+    for i, f in enumerate(back):
+        f["img"].save(CUT / f"dietro_{i + 1}.png")
+    h_wc = w(8)["ground"] - w(8)["y0"]
+    h_back = back[0]["ground"] - back[0]["y0"]
+    back = [scaled(f, h_wc / h_back) for f in back]
+    print("dietro ingrandito x%.2f" % (h_wc / h_back))
     strips = {
+        "erede_kick_dietro": [place(f, FW, FH) for f in back],
         "erede_idle": [place(w(8), FW, FH), place(w(8), FW, FH, sy=0.985), place(w(8), FW, FH, sy=0.993)],
         "erede_punch_dx": [place(w(5), FW, FH), place(w(6), FW, FH), place(w(8), FW, FH)],
         "erede_punch_sx": [place(w(1), FW, FH), place(w(2), FW, FH), place(w(8), FW, FH)],
