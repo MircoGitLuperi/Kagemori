@@ -92,7 +92,18 @@ const DL_GRIP := Vector2(968.0, 570.0)      # la tua mano destra sull'impugnatur
 const DL_TIP := Vector2(0.0, 455.0)         # la lama esce dal bordo sinistro qui
 const DL_CONTACT := [Vector2(424.0, 442.0), Vector2(611.0, 474.0)]   # dove le loro lame premono (sx, dx)
 const DL_BODY := [Vector2(248.0, 248.0), Vector2(818.0, 248.0)]      # centro dei due ninja
-enum Kind { NINJA, FAST, CIVILIAN, BARRIER, LOG, CART, PINE, LANTERN, TORII, TREE, FERN, SUN, LEAF }
+enum Kind { NINJA, FAST, CIVILIAN, BARRIER, LOG, CART, PINE, LANTERN, TORII, TREE, FERN, SUN, LEAF, KAZE }
+# --- BOSS (Kaze, Lama del Vento): vedi la sezione BOSS in fondo ---
+const BOSS_EVERY := 3             # il boss arriva alle tappe 3, 6, 9...
+const BOSS_SCORE := 1000
+const KZ_Z := 120.0               # distanza a cui ti corre accanto (vicinissimo)
+const KZ_ATK_Z := 80.0            # si avvicina ancora per colpire
+const KZ_LAT_SPEED := 5.0         # corsie al secondo quando si sposta
+const KZ_JUMP := 0.5              # durata del suo salto
+const KZ_WIND := 0.6              # carica dell'attacco (spada alzata, lampo rosso)
+const KZ_CHAIN := 0.8             # tempo massimo tra un colpo e l'altro della catena di 3
+const KZ_WOUNDS := 3              # ferite per sconfiggerlo
+enum KzState { ENTER, RUN, WIND, STRIKE, BLOCK, HURT, DOWN }
 
 const INTRO_PAGES := [
 	"L'Amuleto del Sovrano e' stato rubato. Solo una discendente della stirpe reale puo' domarne il potere.",
@@ -190,6 +201,23 @@ var duel_fast := false          # uno dei due ninja e' rosso (veloce)
 var demo_fall_done := false
 var duel_tex: Dictionary = {}   # strati della scena del duello (tools/grafica/duello/prepara_duello.py)
 var demo_tap_acc := 0.0
+var kz: Thing = null             # il boss (null = non c'e')
+var kz_state: KzState = KzState.RUN
+var kz_t := 0.0
+var kz_side := 1.0               # +1 alla tua destra, -1 a sinistra
+var kz_lane := 1                 # corsia in cui vuole stare (-1, 0, 1)
+var kz_reconsider := 0.0
+var kz_far_t := 0.0              # > 0: si tiene lontano apposta
+var kz_wounds := 0
+var kz_chain := 0                # colpi di fila (1 e 2 parati, il 3 ferisce)
+var kz_last_hit := -10.0
+var kz_jump_t := -1.0
+var kz_next_atk := 3.0
+var kz_next_switch := 6.0
+var kz_atk_lat := 0.0
+var kz_swipe_hit := false        # un solo colpo per gesto
+var boss_beaten_stage := 0
+var demo_kz_t := 0.0
 
 var things: Array = []
 var effects: Array = []
@@ -246,9 +274,13 @@ func _ready() -> void:
 	build_atmosphere()
 	build_ui()
 	start_intro()
-	if demo:
+	if demo or "--boss" in OS.get_cmdline_user_args():
 		new_game()
 		obstacle_timer = 1.0
+	if "--boss" in OS.get_cmdline_user_args():   # prova: parte dalla tappa del boss
+		distance = STAGE_METERS * (BOSS_EVERY - 1)
+		stage = BOSS_EVERY
+		start_boss()
 
 
 func _exit_tree() -> void:
@@ -481,6 +513,8 @@ func new_game() -> void:
 	smoke_t = -1.0
 	smoke_puffs.clear()
 	end_duel()
+	kz = null
+	boss_beaten_stage = 0
 	prefill_scenery()
 	state = State.PLAYING
 	msg_label.visible = false
@@ -504,6 +538,7 @@ func game_over(why: String = "L'Ombra Rossa ti ha fermato.") -> void:
 	if score > high_score:
 		high_score = score
 		save_high_score()
+	end_boss()
 	things = things.filter(func(th): return th.kind >= Kind.PINE)
 	banner_label.visible = false
 	show_msg(why + "\n\nLa discendente e' ancora li' fuori, da qualche parte...\n\nPunteggio: %d\nDistanza: %d m\nRecord: %d" % [score, int(distance), high_score], 34)
@@ -660,13 +695,20 @@ func update_playing(delta: float) -> void:
 			jump_h = 4.0 * JUMP_HEIGHT * k * (1.0 - k)
 
 	var new_stage := 1 + int(distance / STAGE_METERS)
+	if kz != null:
+		new_stage = stage
 	if new_stage != stage:
 		stage = new_stage
 		show_banner("Tappa %d\n%s" % [stage, STAGE_LINES[(stage - 1) % STAGE_LINES.size()]])
 	update_hud()
+	if boss_due():
+		start_boss()
+	update_boss(delta, v)
+	if demo:
+		demo_boss(delta)
 
 	spawn_timer -= delta
-	if spawn_timer <= 0.0:
+	if spawn_timer <= 0.0 and kz == null:   # durante il boss niente altri ninja, solo ostacoli
 		spawn_wave(v)
 		spawn_timer = spawn_interval() * randf_range(0.75, 1.25)
 	obstacle_timer -= delta
@@ -692,6 +734,9 @@ func update_things(delta: float, v: float) -> void:
 	for th in things:
 		th.t += delta
 		var k: int = th.kind
+		if k == Kind.KAZE:
+			keep.append(th)
+			continue
 		if th.dead_t >= 0.0:
 			th.dead_t += delta
 			th.z -= v * delta
@@ -865,6 +910,7 @@ func _input(event: InputEvent) -> void:
 			press_down = true
 			slashing = false
 			swipe_hits = 0
+			kz_swipe_hit = false
 			press_pos = get_global_mouse_position()
 			last_pos = press_pos
 			press_time = Time.get_ticks_msec() / 1000.0
@@ -925,6 +971,7 @@ func dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 func slash_segment(a: Vector2, b: Vector2) -> void:
 	if a.distance_to(b) < 2.0:
 		return
+	kz_slash(a, b)
 	for th in things:
 		var rad := hit_radius(th) * (CIVILIAN_HIT_K if th.kind == Kind.CIVILIAN else 1.0)
 		if is_enemy(th) and th.z < 3000.0 and dist_to_segment(screen_center(th), a, b) < rad:
@@ -1087,6 +1134,8 @@ func _draw() -> void:
 		for i in BOMBS_MAX:
 			draw_bomb_icon(Vector2(44 + i * 44, 190), 15.0, i < bombs)
 	draw_duel_hud()
+	if duel == Duel.NONE:
+		draw_boss_hud()
 	if flash > 0.0:
 		draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(1, 0.1, 0.1, 0.35 * flash * Juice.flash_scale()))
 
@@ -1277,6 +1326,8 @@ func draw_thing(th: Thing) -> void:
 			Sprites.draw(self, "sakura" if th.variant == 1 else "pine", 0, pos + Vector2(0, 3.0 * s), s * 3.8, false, fog_color(fog(th.z, 400.0, 3200.0, 0.92)))
 		Kind.LANTERN:
 			Sprites.draw(self, "lantern", int(clock * 6.0 + th.lat * 2.0), pos + Vector2(0, 3.0 * s), s * 3.2, false, fog_color(fog(th.z, 400.0, 3200.0, 0.92)))
+		Kind.KAZE:
+			draw_kaze(th)
 		Kind.TORII:
 			Sprites.draw(self, "torii", 0, proj(0.0, th.z) + Vector2(0, 4.0 * s), s * 3.7, false, fog_color(fog(th.z, 500.0, 3300.0, 0.9)))
 
@@ -1937,6 +1988,7 @@ func demo_ai(delta: float, v: float) -> void:
 		var p := a.lerp(b, k)
 		if k == 0.0:
 			slashing = true
+			kz_swipe_hit = false
 			start_swing(demo_swipe["right"])
 			trail.clear()
 			trail.append({"p": p, "t": 0.0})
@@ -1949,3 +2001,335 @@ func demo_ai(delta: float, v: float) -> void:
 			demo_swipe = {}
 			slashing = false
 			swipe_hits = 0
+
+
+# ------------------------- BOSS: KAZE, LAMA DEL VENTO -------------------------
+# Ogni BOSS_EVERY tappe un ninja bianco ti corre accanto (nella corsia vicina, un po' avanti)
+# e prova a ferirti con la spada; intanto gli ostacoli continuano ad arrivare.
+# Per ferirlo devi colpirlo 3 volte di fila in fretta (entro KZ_CHAIN s l'una dall'altra):
+# le prime due le para, la terza lo ferisce. Tre ferite e cade.
+# Il suo attacco: alza la spada (KZ_WIND s), poi colpisce chi e' nella corsia accanto a lui.
+# Si evita spostandosi dall'altra parte, o colpendolo mentre carica (lui para e rinuncia).
+
+func boss_due() -> bool:
+	return stage > boss_beaten_stage and stage % BOSS_EVERY == 0 and kz == null
+
+
+func start_boss() -> void:
+	kz = Thing.new()
+	kz.kind = Kind.KAZE
+	kz_lane = pick_kz_lane(true)
+	kz_side = signf(kz_lane - target_lane)
+	kz.lat = kz_lane + kz_side * 3.0
+	kz.z = KZ_Z + 400.0
+	kz_state = KzState.ENTER
+	kz_t = 0.0
+	kz_wounds = 0
+	kz_chain = 0
+	kz_jump_t = -1.0
+	kz_next_atk = 2.5
+	kz_next_switch = randf_range(4.0, 7.0)
+	kz_reconsider = 0.0
+	things.append(kz)
+	show_banner("KAZE, LAMA DEL VENTO\nColpiscilo 3 volte di fila quando e' nella corsia accanto: le prime 2 le para, la terza lo ferisce!")
+	camera.add_trauma(0.4)
+
+
+func end_boss() -> void:
+	if kz != null:
+		things.erase(kz)
+	kz = null
+
+
+# Ostacoli che stanno per arrivare addosso a Kaze nella corsia `lane` (entro `horizon` secondi).
+# Restituisce [secondi al contatto, true se sono tutti da saltare (ostacoli bassi)], oppure [99, true].
+func kz_danger(lane: int, v: float, horizon: float = 0.9) -> Array:
+	var t_min := 99.0
+	var jumpable := true
+	for th in things:
+		if not (th.kind == Kind.LOG or th.kind == Kind.BARRIER or th.kind == Kind.CART):
+			continue
+		if int(round(th.lat)) != lane:
+			continue
+		var vv: float = v + (th.extra if th.kind == Kind.CART else 0.0)
+		var length: float = CART_LEN if th.kind == Kind.CART else 40.0
+		var t_hit: float = (th.z - kz.z - 40.0) / vv
+		var t_end: float = (th.z + length - kz.z + 40.0) / vv
+		if t_end > 0.0 and t_hit < horizon:
+			t_min = minf(t_min, maxf(t_hit, 0.0))
+			if th.kind != Kind.LOG:
+				jumpable = false
+	return [t_min, jumpable]
+
+
+# Corsia dove andare: mai la tua; meglio quella accanto a te e libera da ostacoli.
+# `near` = false: ogni tanto si allontana apposta (corsia a due di distanza, fuori dalla tua portata).
+func pick_kz_lane(near: bool) -> int:
+	var v := scroll_speed()
+	var me := target_lane
+	var best := kz_lane
+	var best_score := -1e9
+	for c in [-1, 0, 1]:
+		if c == me:
+			continue
+		var sc := 0.0
+		var adj: bool = absi(c - me) == 1
+		sc += 3.0 if adj == near else 0.0
+		if kz != null:
+			var d: Array = kz_danger(c, v, 1.3)
+			if d[0] < 99.0:
+				sc -= 2.0 if d[1] else 10.0      # da evitare: i tronchi si saltano, il resto no
+			sc -= absf(c - kz.lat) * 0.3        # a parita', la corsia piu' vicina
+		sc += randf() * 0.2
+		if sc > best_score:
+			best_score = sc
+			best = c
+	return best
+
+
+# Cambia corsia; se deve passarti davanti (dall'altro lato) lo fa con un salto
+func kz_go_lane(c: int) -> void:
+	if c == kz_lane:
+		return
+	if signf(c - run_lat) != signf(kz.lat - run_lat) and kz_jump_t < 0.0:
+		kz_jump_t = 0.0
+	kz_lane = c
+
+
+func kz_reach() -> bool:
+	return absf(kz.lat - run_lat) < 1.45
+
+
+func update_boss(delta: float, v: float) -> void:
+	if kz == null:
+		return
+	kz.t += delta
+	kz_t += delta
+	if kz_jump_t >= 0.0:
+		kz_jump_t += delta
+		if kz_jump_t >= KZ_JUMP:
+			kz_jump_t = -1.0
+	if absf(kz.lat - run_lat) > 0.3:
+		kz_side = signf(kz.lat - run_lat)
+	# il filo della catena si spezza se sei lento
+	if kz_chain > 0 and clock - kz_last_hit > KZ_CHAIN:
+		kz_chain = 0
+		effects.append({"type": "text", "pos": screen_center(kz) + Vector2(0, -60), "text": "Troppo lento!", "col": Color(0.8, 0.85, 0.95), "t": 0.0})
+
+	# --- schiva tutti gli ostacoli: salta quelli bassi, per gli altri cambia corsia ---
+	if kz_state != KzState.DOWN:
+		var d: Array = kz_danger(kz_lane, v)
+		if d[0] < 99.0:
+			if d[1]:
+				if d[0] < 0.22 and kz_jump_t < 0.0:
+					kz_jump_t = 0.0
+			else:
+				var c := pick_kz_lane(true)
+				if c != kz_lane:
+					kz_go_lane(c)
+				elif kz_jump_t < 0.0 and d[0] < 0.22:
+					kz_jump_t = 0.0      # nessuna corsia libera: salta anche questo
+			if kz_state == KzState.WIND and not d[1]:
+				set_kz(KzState.RUN)      # meglio rinunciare all'attacco
+		# se gli finisci davanti (o lo lasci lontano) si risistema, dopo un attimo
+		kz_reconsider -= delta
+		var adj: bool = absi(kz_lane - target_lane) == 1
+		if kz_lane == target_lane or (not adj and kz_far_t <= 0.0):
+			if kz_reconsider <= 0.0 or kz_lane == target_lane:
+				kz_go_lane(pick_kz_lane(true))
+				kz_reconsider = randf_range(0.5, 1.1)
+		elif adj:
+			kz_reconsider = randf_range(0.5, 1.1)
+		kz_far_t = maxf(kz_far_t - delta, 0.0)
+		var lat_speed := KZ_LAT_SPEED * (0.5 if kz_state == KzState.HURT else 1.0)
+		var goal := float(kz_lane)
+		if kz_state == KzState.WIND:
+			goal = kz_lane - kz_side * 0.4   # si sporge verso di te per colpire
+		kz.lat = move_toward(kz.lat, goal, delta * lat_speed)
+
+	var bob := sin(kz.t * 2.3) * 15.0
+	match kz_state:
+		KzState.ENTER:
+			kz.z = move_toward(kz.z, KZ_Z, delta * 400.0)
+			if kz_t > 1.2:
+				set_kz(KzState.RUN)
+		KzState.RUN:
+			kz.z = move_toward(kz.z, KZ_Z + bob, delta * 200.0)
+			# ogni tanto si allontana apposta: con una corsia in mezzo non lo raggiungi
+			kz_next_switch -= delta
+			if kz_next_switch <= 0.0:
+				kz_next_switch = randf_range(4.0, 7.0)
+				var far := pick_kz_lane(false)
+				if absi(far - target_lane) == 2:
+					kz_go_lane(far)
+					kz_far_t = randf_range(1.2, 2.0)
+			kz_next_atk -= delta
+			var ready: bool = absi(kz_lane - target_lane) == 1 and absf(kz.lat - kz_lane) < 0.1 and kz_jump_t < 0.0
+			if kz_next_atk <= 0.0 and ready and kz_danger(kz_lane, v, 1.2)[0] >= 99.0:
+				set_kz(KzState.WIND)
+				if demo and randf() < 0.6:
+					change_lane(-int(kz_side))   # demo: si scansa
+		KzState.WIND:
+			# si avvicina e alza la spada
+			kz.z = move_toward(kz.z, KZ_ATK_Z, delta * 500.0)
+			if kz_t >= kz_wind_time():
+				set_kz(KzState.STRIKE)
+				if absf(kz.lat - run_lat) < 0.85 and not smoke_active():
+					effects.append({"type": "gash", "t": 0.0, "col": Color.RED})
+					lose_life(screen_center(kz), "Kaze ti ha colpito!")
+				else:
+					effects.append({"type": "text", "pos": screen_center(kz) + Vector2(0, -60), "text": "Schivato!", "col": Color(0.6, 0.95, 1.0), "t": 0.0})
+		KzState.STRIKE:
+			if kz_t >= 0.4:
+				set_kz(KzState.RUN)
+		KzState.BLOCK:
+			kz.z = move_toward(kz.z, KZ_Z + bob, delta * 200.0)
+			if kz_t >= 0.28:
+				set_kz(KzState.RUN)
+		KzState.HURT:
+			# barcolla e resta un po' indietro, poi ti raggiunge di nuovo
+			kz.z = move_toward(kz.z, KZ_Z + 200.0, delta * 600.0)
+			if kz_t >= 1.3:
+				set_kz(KzState.RUN)
+		KzState.DOWN:
+			kz.z -= v * delta * 0.9           # resta a terra: lo superi
+			kz.lat += kz_side * delta * 1.5
+			if kz_t >= 1.6:
+				end_boss()
+				boss_beaten_stage = stage
+				score += BOSS_SCORE
+				show_banner("Kaze e' caduto nel sottobosco!\n+%d punti" % BOSS_SCORE)
+				update_hud()
+
+
+func set_kz(st: KzState) -> void:
+	kz_state = st
+	kz_t = 0.0
+	if st == KzState.RUN:
+		kz_next_atk = randf_range(2.2, 3.8) * maxf(1.0 - 0.15 * kz_wounds, 0.6)
+
+
+# la carica si accorcia a ogni ferita (si arrabbia)
+func kz_wind_time() -> float:
+	return KZ_WIND - 0.08 * kz_wounds
+
+
+func kz_hittable() -> bool:
+	return kz != null and kz_state in [KzState.RUN, KzState.WIND, KzState.STRIKE, KzState.BLOCK]
+
+
+# Il tuo taglio passa su Kaze (una volta per gesto)
+func kz_slash(a: Vector2, b: Vector2) -> void:
+	if not kz_hittable() or kz_swipe_hit:
+		return
+	if dist_to_segment(screen_center(kz), a, b) > hit_radius(kz) * 1.1:
+		return
+	kz_swipe_hit = true
+	if not kz_reach():
+		# c'e' una corsia in mezzo: la spada non ci arriva
+		effects.append({"type": "text", "pos": screen_center(kz) + Vector2(0, -60), "text": "Troppo lontano!", "col": Color(0.8, 0.85, 0.95), "t": 0.0})
+		return
+	var at := screen_center(kz)
+	var dir := (b - a).normalized()
+	if kz_chain > 0 and clock - kz_last_hit > KZ_CHAIN:
+		kz_chain = 0
+	kz_chain += 1
+	kz_last_hit = clock
+	sword_timer = 0.26
+	if kz_chain < 3:
+		# parata: scintille e clangore, e se stava caricando rinuncia all'attacco
+		set_kz(KzState.BLOCK)
+		Fx.slash(self, at + Vector2(0, -40), dir, 0.8, 0.7)
+		add_burst(at + Vector2(0, -40), Color(1.0, 0.92, 0.5))
+		camera.add_trauma(0.3)
+		effects.append({"type": "text", "pos": at + Vector2(0, -60), "text": "Parata %d/3" % kz_chain, "col": Color(1.0, 0.92, 0.6), "t": 0.0})
+		return
+	kz_chain = 0
+	kz_wounds += 1
+	Fx.slash(self, at, dir, 1.4, 1.1)
+	add_burst(at, Color("#c43b3b"))
+	camera.add_trauma(0.75)
+	Juice.hit_stop(0.06)
+	score += 150
+	update_hud()
+	if kz_wounds >= KZ_WOUNDS:
+		set_kz(KzState.DOWN)
+		effects.append({"type": "text", "pos": at + Vector2(0, -60), "text": "Sconfitto!", "col": Color(1.0, 0.85, 0.3), "t": 0.0})
+	else:
+		set_kz(KzState.HURT)
+		effects.append({"type": "text", "pos": at + Vector2(0, -60), "text": "Ferito! +150", "col": Color(1.0, 0.4, 0.35), "t": 0.0})
+
+
+func draw_kaze(th: Thing) -> void:
+	var s := proj_s(th.z)
+	var pos := proj(th.lat, th.z)
+	var col := fog_color(fog(th.z, 1300.0, 3500.0, 0.55))
+	var lift := 0.0
+	if kz_jump_t >= 0.0:
+		var k := kz_jump_t / KZ_JUMP
+		lift = 4.0 * k * (1.0 - k) * 260.0 * s
+	draw_shadow(pos, s * ENEMY_SCALE * (1.0 - lift / 900.0), 22.0)
+	pos += Vector2(0, 3.0 * s - lift)
+	var flip := kz_side < 0.0
+	var sc := s * K_EN
+	match kz_state:
+		KzState.WIND:
+			var jit := Vector2(sin(kz_t * 70.0), 0.0) * 3.0 * s
+			Sprites.draw(self, "kaze_attack", 0, pos + jit, sc, flip, col)
+			# lampo sulla lama alzata: sta per colpire
+			var a := 0.5 + 0.5 * sin(kz_t * 30.0)
+			var g := pos + Vector2((-14.0 if flip else 14.0) * sc, -60.0 * sc)
+			draw_texture_rect(Fx.soft(), Rect2(g - Vector2(90, 90), Vector2(180, 180)), false, Color(1, 0.35, 0.25, 0.6 * a))
+		KzState.STRIKE:
+			Sprites.draw(self, "kaze_attack", 1 + mini(int(kz_t / 0.13), 2), pos, sc, flip, col)
+		KzState.BLOCK:
+			Sprites.draw(self, "kaze_block", 0, pos + Vector2((6.0 if flip else -6.0) * s, 0), sc, flip, col)
+		KzState.HURT:
+			var c2 := col.lerp(Color(1, 0.5, 0.5), 0.5 if int(kz_t * 12.0) % 2 == 0 else 0.0)
+			Sprites.draw(self, "kaze_hurt", 0, pos + Vector2(sin(kz_t * 40.0) * 5.0 * s, 0), sc, flip, c2)
+		KzState.DOWN:
+			var k := clampf(kz_t / 0.6, 0.0, 1.0)
+			var c3 := col
+			c3.a = clampf((1.6 - kz_t) / 0.5, 0.0, 1.0)
+			Sprites.draw(self, "kaze_hurt", 0, pos, sc, flip, c3, 0.0, false, kz_side * k * 1.45)
+		_:
+			Sprites.draw(self, "kaze_run", int(th.t * 14.0), pos, sc, flip, col)
+	# catena dei colpi: 3 tacche sopra la testa, con il tempo che resta per il colpo dopo
+	if kz_chain > 0 and kz_state != KzState.DOWN:
+		var top := pos + Vector2(0, -60.0 * sc)
+		var left := clampf(1.0 - (clock - kz_last_hit) / KZ_CHAIN, 0.0, 1.0)
+		for i in 3:
+			var c := top + Vector2((i - 1) * 40.0, 0)
+			draw_circle(c, 15.0, Color(0.1, 0.1, 0.15, 0.8))
+			draw_circle(c, 11.0, Color(1.0, 0.85, 0.3) if i < kz_chain else Color(0.35, 0.35, 0.4))
+		draw_rect(Rect2(top + Vector2(-60, 24), Vector2(120 * left, 8)), Color(1.0, 0.85, 0.3, 0.9))
+
+
+func draw_boss_hud() -> void:
+	if kz == null:
+		return
+	var font := ThemeDB.fallback_font
+	var y := 250.0
+	draw_string_outline(font, Vector2(0, y), "KAZE, LAMA DEL VENTO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, 8, Color(0.02, 0.06, 0.08))
+	draw_string(font, Vector2(0, y), "KAZE, LAMA DEL VENTO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, Color(0.85, 1.0, 1.0))
+	# tre ferite da infliggere
+	for i in KZ_WOUNDS:
+		var r := Rect2(W * 0.5 - 150.0 + i * 104.0, y + 12.0, 92.0, 20.0)
+		draw_rect(r.grow(3.0), Color(0.05, 0.08, 0.1, 0.85))
+		draw_rect(r, Color(0.2, 0.75, 0.75) if i >= kz_wounds else Color(0.3, 0.1, 0.12))
+
+
+func demo_boss(delta: float) -> void:
+	if not kz_hittable() or not demo_swipe.is_empty() or not kz_reach() or absf(kz.lat - run_lat) < 0.6:
+		return
+	demo_kz_t -= delta
+	if demo_kz_t > 0.0:
+		return
+	if kz_chain == 0 and kz_state == KzState.WIND and randf() < 0.5:
+		return
+	if kz_chain == 0 and randf() < 0.3:
+		demo_kz_t = 0.8      # ogni tanto aspetta (per vedere gli attacchi)
+		return
+	var right: bool = kz.lat < run_lat
+	demo_swipe = {"th": kz, "k": 0.0, "right": right, "last": Vector2.ZERO}
+	demo_kz_t = 0.32 if randf() < 0.85 else 1.2   # a volte troppo lento: la catena si spezza

@@ -24,6 +24,7 @@ YAW, PITCH = np.radians(14), np.radians(8)
 TARGET_Y = 1.62
 GROUND_Y = -0.30
 SHADOW_ALPHA = 0.22        # ombra a terra (0 = nessuna)
+LIGHT = (-0.50, 0.85, 0.75)  # direzione della luce principale
 
 
 # ---------------------------------------------------------------- colori
@@ -300,7 +301,7 @@ def render(f):
     shin[hm & ~hood_like] = 30
 
     # luci
-    L = V(-0.50, 0.85, 0.75); L /= np.linalg.norm(L)
+    L = V(*LIGHT); L /= np.linalg.norm(L)
     Lf = V(0.95, 0.15, 0.25); Lf /= np.linalg.norm(Lf)
     view = -fwd
 

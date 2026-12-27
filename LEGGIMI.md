@@ -48,6 +48,13 @@ Dal menu (o a fine partita) premi **CAPITOLO 2: IL SAMURAI**. Il samurai corre l
 - **Civili**: attraversano il sentiero. Non vanno tagliati.
 Ogni ninja che ti tocca, ostacolo preso o civile tagliato costa una vita.
 
+**Boss: Kaze, Lama del Vento.** All'inizio della tappa 3 (e poi 6, 9... `BOSS_EVERY` in `samurai.gd`) un ninja bianco con la katana sguainata ti corre accanto, nella corsia vicina e un po' avanti. Gli ostacoli continuano ad arrivare (lui li salta), i ninja normali no.
+- Ti sta vicinissimo e schiva tutti gli ostacoli (salta i tronchi, cambia corsia per calessi e barriere). Lo colpisci solo quando e' nella corsia accanto alla tua: con una corsia in mezzo la spada non ci arriva ("Troppo lontano!"), e ogni tanto si allontana apposta.
+- Ogni tanto si avvicina e alza la spada (lampo rosso): spostati dall'altra parte o colpiscilo mentre carica, altrimenti ti ferisce.
+- Per ferirlo devi colpirlo **3 volte di fila** in fretta (al massimo `KZ_CHAIN` = 0,8 s tra un colpo e l'altro): le prime due le para, la terza lo ferisce. Le tacche sopra la sua testa mostrano la catena.
+- Tre ferite e cade nel sottobosco: +1000 punti, poi la corsa riprende.
+Sprite `kaze_run` (6), `kaze_attack` (4), `kaze_block`, `kaze_hurt` in `assets/capitolo2_bosco`, da `tools/grafica/ninja/render_boss2.py --install`. Prova: `-- --boss` (con `--demo` gioca da solo).
+
 **Visuale in prima persona:** non si vede piu' il samurai di spalle: la telecamera e' nei suoi occhi (segue la corsia, sale nel salto, ondeggia coi passi) e in basso a destra ci sono le sue braccia con la katana, che spazza lo schermo verso il lato del gesto quando tagli. L'immagine era `assets/sprites/katana_fp.png` (ora in `../archivio/immagini_non_usate/`), ritagliata da `../archivio/esperimenti/bosco_corsa/Katana_fattabene.png` con `../archivio/esperimenti/katana_gioco/ritaglia.py` (toglie lo sfondo e allunga le maniche oltre il bordo, cosi' quando le braccia ruotano non si vede il taglio). Posizione, grandezza e fendente sono nelle costanti `KATANA_*` e in `draw_katana()` di `samurai.gd`. La versione in terza persona e' in `../archivio/backup_codice/backup_2026-12-22_prima_della_katana_fp/`. La velocita' aumenta a ogni tappa (300 metri). Codice in `scripts/samurai.gd`, scena `samurai.tscn`.
 
 ## Sfondi
