@@ -31,6 +31,7 @@ const INFO := {
 	"wall": [60, 36, 1], "wall_breach": [60, 36, 1],
 "shuriken": [16, 16, 4], "amulet": [40, 40, 4], "altar": [40, 30, 1],
 	"heart": [16, 14, 2],
+	"boss_idle": [80, 92, 2], "boss_throw": [80, 92, 3], "boss_hurt": [80, 92, 1],
 }
 
 

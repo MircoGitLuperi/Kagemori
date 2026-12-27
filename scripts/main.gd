@@ -19,6 +19,8 @@ const THROW_ANIM := 0.42
 const THROW_FIRST := 10
 const THROW_FRAMES := 22
 const MAX_LIVES := 5
+const BOSS_EVERY := 5          # ogni 5 livelli, finito il livello, arriva il boss (scripts/boss_duello.gd)
+const BOSS_BONUS := 500
 const ROW_YS := [500.0, 770.0, 1045.0]   # file di nascondigli: alberi, cespugli, muretto
 const SPAWN_Y := 300.0                  # i ninja sbucano dal bosco, al bordo del prato
 # Specie dei nascondigli di ogni fila (da sinistra)
@@ -56,7 +58,7 @@ const NIGHT_LINES := [
 	"Resisti ancora una notte, guardiano.",
 ]
 
-enum State { MENU, STORY, BANNER, PLAYING, CLEAR, GAME_OVER }
+enum State { MENU, STORY, BANNER, PLAYING, CLEAR, GAME_OVER, BOSS }
 
 var state: State = State.MENU
 var state_timer := 0.0
@@ -85,6 +87,7 @@ var demo := false          # --demo: gioca da solo (per registrare il video di p
 var demo_t := 0.0
 var shurikens: Array = []
 var popups: Array = []
+var boss: BossDuello = null
 
 var camera: ShakeCamera
 var ambient: Node2D
@@ -123,7 +126,11 @@ func _ready() -> void:
 	build_ui()
 	show_menu()
 	demo = "--demo" in OS.get_cmdline_user_args()
-	if demo:
+	if "--boss" in OS.get_cmdline_user_args():   # prova: si parte dritti dal boss
+		new_game()
+		level = BOSS_EVERY
+		start_boss.call_deferred()
+	elif demo:
 		new_game.call_deferred()
 
 
@@ -511,7 +518,10 @@ func start_level() -> void:
 	update_hud()
 
 
-func level_cleared() -> void:
+func level_cleared(after_boss: bool = false) -> void:
+	if not after_boss and level % BOSS_EVERY == 0:
+		start_boss()
+		return
 	state = State.CLEAR
 	state_timer = 3.6
 	for n in ninjas:
@@ -527,6 +537,8 @@ func level_cleared() -> void:
 		Fx.celebrate(self, heart_pos(lives - 1), 18)
 		bonus = "\n\nI monaci del tempio rinforzano le difese: +1 vita!"
 	var line: String = NIGHT_LINES[(level - 1) % NIGHT_LINES.size()]
+	if after_boss:
+		line = "Il Jonin dell'Ombra Rossa cade dal muro e sparisce nel fumo.\n+%d punti" % BOSS_BONUS
 	show_msg("Livello %d superato!\n\n%s%s" % [level, line, bonus], 40)
 	update_hud()
 
@@ -548,6 +560,9 @@ func game_over() -> void:
 
 
 func clear_field() -> void:
+	if boss != null and is_instance_valid(boss):
+		boss.queue_free()
+	boss = null
 	for n in ninjas:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -703,9 +718,38 @@ func on_ninja_hit(n: Ninja, dir: Vector2 = Vector2.ZERO) -> void:
 		level_cleared()
 
 
-# Un ninja e' arrivato al guardiano: perdi una vita
+# ------------------------- BOSS -------------------------
+
+# Duello in prima persona col Jonin (vedi boss_duello.gd): copre il campo finche' non finisce
+func start_boss() -> void:
+	clear_field()
+	state = State.BOSS
+	msg_label.visible = false
+	msg_panel.visible = false
+	action_button.visible = false
+	skip_button.visible = false
+	chapter_button.visible = false
+	chapter3_button.visible = false
+	boss = BossDuello.new()
+	boss.z_index = 80            # sopra al campo, sotto a particelle (90+) e cuori (120)
+	boss.setup(level / BOSS_EVERY, demo)
+	boss.damaged.connect(func(): _on_ninja_attacked(null))
+	boss.scored.connect(func(pts: int, _p: Vector2):
+		score += pts
+		update_hud())
+	boss.defeated.connect(func():
+		score += BOSS_BONUS
+		clear_field()
+		level_cleared(true))
+	add_child(boss)
+	fade_in(0.4)
+	add_shake(0.5)
+	update_hud()
+
+
+# Un ninja e' arrivato al guardiano (o uno shuriken del boss ti ha preso): perdi una vita
 func _on_ninja_attacked(_n: Ninja) -> void:
-	if state != State.PLAYING:
+	if state != State.PLAYING and state != State.BOSS:
 		return
 	combo = 0
 	lives -= 1
@@ -722,6 +766,10 @@ func _on_ninja_attacked(_n: Ninja) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Il touch viene convertito in click del mouse (vedi project.godot)
+	if state == State.BOSS:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			boss.click(get_global_mouse_position())
+		return
 	if state != State.PLAYING or throw_cd > 0.0:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

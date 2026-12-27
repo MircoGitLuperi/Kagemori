@@ -224,9 +224,12 @@ def build(f):
         sh = W(V(side * 0.56, 1.16 + b, 0))
         elbow = sh + 0.50 * unit(V(side * f["abd"], -np.cos(a), np.sin(a)))
         hand = elbow + 0.46 * unit(V(side * 0.04, -np.cos(a + c), np.sin(a + c)))
-        if grip:
+        ik = (f.get("ik") or {}).get(side)      # mano portata in un punto preciso (boss: lancio)
+        if grip or ik is not None:
             # IK a due ossa: la mano va sull'impugnatura (destra in alto, sinistra in basso)
-            if side == 1:
+            if ik is not None:
+                want = W(V(*ik))
+            elif side == 1:
                 want = G + A * 0.04
             elif f.get("lh") is not None:
                 want = W(V(*f["lh"]))
@@ -239,7 +242,7 @@ def build(f):
             hand = sh + dn * L
             aa = (L1 * L1 - L2 * L2 + L * L) / (2 * L)
             hh = np.sqrt(max(L1 * L1 - aa * aa, 0.0))
-            pole = V(side * 1.0, -0.7, -0.35)
+            pole = V(*f["pole"][side]) if f.get("pole") and side in f["pole"] else V(side * 1.0, -0.7, -0.35)
             pole = unit(pole - dn * (pole @ dn))
             elbow = sh + dn * aa + pole * hh
 
@@ -255,11 +258,15 @@ def build(f):
             return col
 
         parts.append(Part(f"arm{side}", arm_sdf, "cloth", None, paint_arm))
+        f.setdefault("_hands", {})[side] = hand
+        f.setdefault("_shoulders", {})[side] = sh
         parts.append(Part(f"hand{side}", (lambda cc: lambda p: sd_sphere(p, cc, 0.12))(hand), "skin", COL["skin"]))
         if side == -1 and not grip:
             blade = hand + V(0, -0.24, 0.02)
             parts.append(Part("kunai", (lambda cc: lambda p: sd_ellipsoid(p, cc, V(0.05, 0.19, 0.018)))(blade),
                               "metal", COL["metal"]))
+    if f.get("extra"):                 # pezzi in piu' (boss: spallacci, shuriken in mano)
+        f["extra"](parts, W, b, f)
     return parts
 
 

@@ -31,6 +31,15 @@ Modifica quelle funzioni per bilanciare il gioco.
 ## La storia
 All'avvio, dopo GIOCA, compaiono 3 schermate di introduzione (con AVANTI e SALTA). Tra un livello e l'altro compare una frase narrativa. Quando perdi, l'amuleto viene rubato e un samurai parte alla ricerca della discendente reale (spunto per il prossimo capitolo). I testi sono in cima a `scripts/main.gd` (`INTRO_PAGES` e `NIGHT_LINES`): modificali per cambiare la storia.
 
+## Boss del capitolo 1: il Jonin dell'Ombra Rossa
+Finito il livello 5 (e poi ogni 5 livelli, `BOSS_EVERY` in `main.gd`) il capo del clan salta sul muro e si passa a un duello **in prima persona** a colpi di shuriken (`scripts/boss_duello.gd`).
+- **Mirini rossi** (veloci): compaiono a caso sulla sagoma del boss; toccali prima che l'anello bianco si chiuda per colpirlo.
+- **Mirini blu** (piu' lenti): seguono gli shuriken che il boss ti lancia (prima del lancio la sua mano lampeggia di rosso); toccali per pararli, se arrivano perdi una vita.
+- Toccare a vuoto costa mezzo secondo di ricarica.
+Vita del boss 10 (+4 ogni volta che ritorna, ed e' piu' veloce); sconfitto = +500 punti. Le difficolta' sono nelle funzioni in cima a `boss_duello.gd`.
+Sprite `boss_idle` (2), `boss_throw` (3), `boss_hurt` (1) in `assets/capitolo1_castello`, da `tools/grafica/ninja/render_boss.py --install`.
+Prova: `godot -- --boss` parte dritto dal boss (`-- --boss --demo` gioca da solo).
+
 ## Capitolo 2: il samurai (corsa su sentiero, stile Temple Run)
 Dal menu (o a fine partita) premi **CAPITOLO 2: IL SAMURAI**. Il samurai corre lungo un sentiero in prospettiva con tre corsie.
 - **Tocca a sinistra o a destra** dello schermo per cambiare corsia, **al centro** per saltare (da PC: frecce o A/D, su/spazio).
