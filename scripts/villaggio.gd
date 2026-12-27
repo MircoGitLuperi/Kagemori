@@ -745,9 +745,10 @@ func update_finale(delta: float) -> void:
 
 # Posizioni nella scena finale
 func finale_family_pos(i: int) -> Vector2:
-	var target := C + Vector2(-230.0 + i * 70.0, 150.0 + (i % 2) * 20.0)
+	# salgono dal sentiero in basso e si fermano nella piazza (ai lati ci sono le case)
+	var target := C + Vector2(-90.0 + i * 60.0, 150.0 + (i % 2) * 20.0)
 	var k := ease_out((finale_t - 0.5 - i * 0.25) / 1.6)
-	return Vector2(-80, target.y).lerp(target, k)
+	return Vector2(C.x - 20.0 + i * 20.0, H + 80.0).lerp(target, k)
 
 
 func finale_hero_pos() -> Vector2:
@@ -758,7 +759,7 @@ func finale_hero_pos() -> Vector2:
 func finale_sam_pos() -> Vector2:
 	var near := C + Vector2(95, 10)
 	var k1 := ease_out((finale_t - 0.6) / 1.5)
-	var p := Vector2(W + 90.0, C.y + 120.0).lerp(near, k1)
+	var p := Vector2(W + 90.0, C.y - 10.0).lerp(near, k1)   # arriva dal sentiero a destra
 	var k2 := clampf((finale_t - 5.6) / 3.0, 0.0, 1.0)
 	return p.lerp(Vector2(C.x + 60, -80), k2 * k2)
 

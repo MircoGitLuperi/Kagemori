@@ -5,6 +5,8 @@ Rispetta lo spazio di gioco di scripts/villaggio.gd:
   sentiero verticale x 298..422, orizzontale y 668..772 (i nemici arrivano da li')
   samurai alleato in (610, 1040): erba libera intorno
 Uso:  python piazza.py      scrive assets/capitolo3_villaggio/piazza.png
+      ATTENZIONE (27/12): nel gioco ora c'e' la piazza disegnata dall'utente (piazza_villaggio):
+      eseguire questo script la sovrascrive. Era il segnaposto generato.
 """
 import math
 import random
