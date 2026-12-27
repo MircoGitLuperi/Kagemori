@@ -82,6 +82,7 @@ var effects: Array = []
 
 # Erede: animazione in corso
 var anim := "idle"
+var back_punch_b := false   # alterna le mani dei pugni visti di spalle
 var anim_t := 0.0
 var anim_dir := 0
 var anim_dur := 0.2
@@ -126,7 +127,7 @@ var banner_timer := 0.0
 func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_hurt",
+	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
 			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
@@ -626,9 +627,14 @@ func strike(d: int) -> void:
 			best = s
 			best_d = s.dist
 			best_type = "shuriken"
-	# in alto/basso calcio volante; ai lati pugni, calcio se e' ancora un po' lontano (o ogni tanto)
+	# in basso calcio volante; ai lati e in alto (di spalle) pugni, calcio se e' ancora un po' lontano (o ogni tanto)
 	var reach := best_d if best != null else 0.0
-	if d == Dir.UP or d == Dir.DOWN or reach > float(MELEE_DIST[d]) + 25.0 or randf() < 0.3:
+	var far := reach > float(MELEE_DIST[d]) + 25.0 or randf() < 0.3
+	if d == Dir.UP and not far and tex3.has("erede_punch_dietro"):
+		# pugni visti di spalle, alternando le mani
+		back_punch_b = not back_punch_b
+		set_anim("punch_dietro_b" if back_punch_b and tex3.has("erede_punch_dietro_b") else "punch_dietro", d, 0.2)
+	elif d == Dir.UP or d == Dir.DOWN or far:
 		set_anim("kick", d, 0.36 if d == Dir.UP and tex3.has("erede_kick_dietro") else 0.24)
 	else:
 		set_anim("punch_dx" if randf() < 0.5 else "punch_sx", d, 0.2)

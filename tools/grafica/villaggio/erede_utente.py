@@ -9,6 +9,8 @@ sullo stesso punto (piedi a terra, centro del busto) e scrive le strisce da 3 fo
   erede_kick_volante  calcio volante 3 -> 4 -> 8
   erede_hurt      guardia spinta all'indietro (non c'e' un disegno "colpita")
   erede_kick_dietro  calcio volante visto da dietro, tutti gli 8 fotogrammi (colpo in alto)
+  erede_punch_dietro    pugni visti da dietro, riga 1 del foglio (colpo in alto)
+  erede_punch_dietro_b  pugni visti da dietro, riga 2 specchiata (l'altra mano)
 Uso: python erede_utente.py
 """
 from pathlib import Path
@@ -26,6 +28,7 @@ SHEETS = {
     "fly": "originale_Erede_calcio_volante.png",
     "wc": "originale_Erede_Wing_Chun.png",
     "back": "originale_Erede_calcio_volante_dietro.png",   # una riga da 8, piccolo
+    "pback": "originale_Erede_pugni_dietro.png",           # 2 righe da 3: carica, pugno, guardia
 }
 THR = 45          # sopra questo valore il pixel e' disegno, sotto e' sfondo nero
 OUTLINE = 5       # spessore del contorno nero da tenere attorno al colore (px)
@@ -182,7 +185,18 @@ def main():
     h_back = back[0]["ground"] - back[0]["y0"]
     back = [scaled(f, h_wc / h_back) for f in back]
     print("dietro ingrandito x%.2f" % (h_wc / h_back))
+    # pugni da dietro: stessa altezza della guardia, misurata sulla figura 3 (in guardia)
+    pb = figures(SRC / SHEETS["pback"])
+    assert len(pb) == 6, ("pugni dietro", len(pb))
+    for i, f in enumerate(pb):
+        f["img"].save(CUT / f"pugni_dietro_{i + 1}.png")
+    kp = h_wc / (pb[2]["ground"] - pb[2]["y0"])
+    pb = [scaled(f, kp) for f in pb]
+    print("pugni dietro x%.2f" % kp)
+    mirror = lambda im: im.transpose(Image.FLIP_LEFT_RIGHT)
     strips = {
+        "erede_punch_dietro": [place(f, FW, FH) for f in pb[:3]],
+        "erede_punch_dietro_b": [mirror(place(f, FW, FH)) for f in pb[3:]],
         "erede_kick_dietro": [place(f, FW, FH) for f in back],
         "erede_idle": [place(w(8), FW, FH), place(w(8), FW, FH, sy=0.985), place(w(8), FW, FH, sy=0.993)],
         "erede_punch_dx": [place(w(5), FW, FH), place(w(6), FW, FH), place(w(8), FW, FH)],
