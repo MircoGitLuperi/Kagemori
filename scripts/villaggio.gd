@@ -14,7 +14,7 @@ extends Node2D
 #  ninja_lanciatore.png, samurai_ally.png: strisce orizzontali da 3
 #  fotogrammi) usa quelli; altrimenti segnaposto con gli sprite gia' esistenti.
 #  Prove: -- --demo (gioca da solo), --ondata N (parte dall'ondata N), --perdi (la demo sbaglia),
-#         --samurai (il samurai parte gia' carico)
+#         --samurai (il samurai parte gia' carico), --corazzati / --veloci (nascono solo corazzati / veloci)
 # ---------------------------------------------------------------
 
 const W := 720.0
@@ -28,6 +28,9 @@ const QUEUE_GAP := 78.0                 # distanza tra nemici in fila sullo stes
 const SPR_K := 2.5                      # scala degli sprite dei ninja (46 px logici -> ~115 px)
 const EREDE_H := 150.0                  # altezza del fotogramma dei disegni dell'Erede
 const ENEMY_H := 120.0                  # altezza del fotogramma dei disegni degli scagnozzi
+# attacco frontale del corazzato: nel fotogramma il corpo occupa 0.563 (sopra c'e' posto per la mazza alzata),
+# nella corsa 0.94 -> si disegna piu' alto per avere il corpo della stessa grandezza
+const ARMOR_ATK_FRONT_H := ENEMY_H * 0.94 / 0.563
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -60,6 +63,8 @@ var clock := 0.0
 var demo := false
 var demo_fail := false
 var test_sam := false
+var test_armor := false
+var test_fast := false
 
 var score := 0
 var high_score := 0
@@ -128,7 +133,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -137,6 +142,8 @@ func _ready() -> void:
 	demo = "--demo" in args
 	demo_fail = "--perdi" in args
 	test_sam = "--samurai" in args
+	test_armor = "--corazzati" in args
+	test_fast = "--veloci" in args
 	load_high_score()
 	camera = ShakeCamera.new()
 	camera.position = Vector2(W, H) * 0.5
@@ -173,6 +180,10 @@ func tele_time() -> float:
 	return maxf(0.9 - 0.05 * (wave - 1), 0.32)
 
 func pick_kind() -> int:
+	if test_armor:
+		return Kind.ARMOR
+	if test_fast:
+		return Kind.FAST
 	var r := randf()
 	if wave >= 3 and r < minf(0.2 + 0.03 * (wave - 3), 0.35):
 		return Kind.ARMOR
@@ -1152,7 +1163,22 @@ func draw_enemy(e) -> void:
 			fr = 2
 		elif e.st == St.RUN or e.st == St.FLEE:
 			bob = absf(sin(e.anim * 14.0)) * 6.0
-		draw_strip(user_name, fr, p - Vector2(0, bob), ENEMY_H, (not face_left) if e.st == St.FLEE else face_left, col)
+		var front_name: String = user_name + "_fronte"
+		var atk_front: bool = e.kind == Kind.ARMOR and e.dir == Dir.UP and tex3.has("scagnozzo_corazzato_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.15))
+		if atk_front:
+			# corazzato di fronte: in carica alza la mazza e la TIENE IN ALTO (fotogramma 4) finche' non colpisce,
+			# poi colpo (5), impatto a terra (6), si rialza (7) e scappa
+			var af := 6
+			if e.st == St.TELE:
+				af = 1 if e.t < 0.06 else (2 if e.t < 0.12 else 3)
+			elif e.st == St.ATK:
+				af = 4 if e.t < 0.1 else 5
+			draw_strip("scagnozzo_corazzato_attacco_fronte", af, p, ARMOR_ATK_FRONT_H, false, col, 0.0, 8)
+		elif e.dir == Dir.UP and e.st == St.RUN and tex3.has(front_name):
+			# chi scende dall'alto corre verso di noi: corsa vista di fronte (disegni dell'utente, 8 fotogrammi)
+			draw_strip(front_name, int(e.anim * (14.0 if e.kind == Kind.FAST else 12.0)), p, ENEMY_H, false, col, 0.0, 8)
+		else:
+			draw_strip(user_name, fr, p - Vector2(0, bob), ENEMY_H, (not face_left) if e.st == St.FLEE else face_left, col)
 	elif e.st == St.ATK:
 		Sprites.draw(self, atk_name, int(e.t / 0.2 * 3.0) + 1, p, SPR_K * 0.77, e.flip, col)
 	elif e.st == St.TELE:
