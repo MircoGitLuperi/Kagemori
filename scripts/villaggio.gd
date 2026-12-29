@@ -15,7 +15,7 @@ extends Node2D
 #  ninja_lanciatore.png, samurai_ally.png: strisce orizzontali da 3
 #  fotogrammi) usa quelli; altrimenti segnaposto con gli sprite gia' esistenti.
 #  Prove: -- --demo (gioca da solo), --ondata N (parte dall'ondata N), --perdi (la demo sbaglia),
-#         --samurai (il samurai parte gia' carico), --corazzati / --veloci (nascono solo corazzati / veloci)
+#         --samurai (il samurai parte gia' carico), --corazzati / --veloci / --normali (nascono solo di quel tipo)
 # ---------------------------------------------------------------
 
 const W := 720.0
@@ -34,6 +34,8 @@ const ENEMY_H := 120.0                  # altezza del fotogramma dei disegni deg
 const ARMOR_ATK_FRONT_H := ENEMY_H * 0.94 / 0.563
 # attacco frontale del veloce: striscia alla stessa scala della corsa frontale (alta 167), qui alta 210
 const FAST_ATK_FRONT_H := ENEMY_H * 210.0 / 167.0
+# attacco laterale del normale: altezza della striscia perche' il corpo sia grande come in scagnozzo.png
+const GRUNT_ATK_SIDE_H := 124.4
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -69,6 +71,7 @@ var demo_fail := false
 var test_sam := false
 var test_armor := false
 var test_fast := false
+var test_grunt := false
 
 var score := 0
 var high_score := 0
@@ -139,7 +142,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -150,6 +153,7 @@ func _ready() -> void:
 	test_sam = "--samurai" in args
 	test_armor = "--corazzati" in args
 	test_fast = "--veloci" in args
+	test_grunt = "--normali" in args
 	load_high_score()
 	camera = ShakeCamera.new()
 	camera.position = Vector2(W, H) * 0.5
@@ -190,6 +194,8 @@ func pick_kind() -> int:
 		return Kind.ARMOR
 	if test_fast:
 		return Kind.FAST
+	if test_grunt:
+		return Kind.GRUNT
 	var r := randf()
 	if wave >= 3 and r < minf(0.2 + 0.03 * (wave - 3), 0.35):
 		return Kind.ARMOR
@@ -1203,7 +1209,19 @@ func draw_enemy(e) -> void:
 		var front_name: String = user_name + "_fronte"
 		var atk_front: bool = e.kind == Kind.ARMOR and e.dir == Dir.UP and tex3.has("scagnozzo_corazzato_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.15))
 		var fast_atk_front: bool = e.kind == Kind.FAST and e.dir == Dir.UP and tex3.has("scagnozzo_veloce_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
-		if atk_front:
+		var grunt_atk_side: bool = e.kind == Kind.GRUNT and (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and tex3.has("scagnozzo_attacco_laterale") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
+		if grunt_atk_side:
+			# normale di lato (specchiato se viene da destra): estrae la katana e la TIENE ALZATA (2) finche' non colpisce,
+			# poi fendente (3), affondo (4) e guardia (5) prima di scappare
+			var gf := 5
+			if e.st == St.TELE:
+				gf = 0 if e.t < 0.06 else (1 if e.t < 0.12 else 2)
+			elif e.st == St.ATK:
+				gf = 2 if e.t < 0.08 else 3
+			elif e.t < 0.08:
+				gf = 4
+			draw_strip("scagnozzo_attacco_laterale", gf, p, GRUNT_ATK_SIDE_H, face_left, col, 0.0, 6)
+		elif atk_front:
 			# corazzato di fronte: in carica alza la mazza e la TIENE IN ALTO (fotogramma 4) finche' non colpisce,
 			# poi colpo (5), impatto a terra (6), si rialza (7) e scappa
 			var af := 6
