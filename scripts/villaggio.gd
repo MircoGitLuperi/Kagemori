@@ -8,6 +8,7 @@ extends Node2D
 #  - (il ninja lanciatore di shuriken e' stato tolto: il codice resta ma non nasce piu')
 #  Il samurai alleato resta nascosto: si carica con 20 colpi a segno (barra sotto i cuori) e,
 #  quando un nemico sta per colpire l'Erede, sbuca dal fumo e spazza tutti i nemici di quel lato.
+#  Il giocatore puo' anche chiamarlo toccando la barra (o SPAZIO): taglia i nemici di tutti i lati.
 #  Ondate numerate; dopo l'ondata 10 la scena finale, poi ondate senza fine.
 #
 #  Grafica: se in assets/capitolo3_villaggio/ ci sono i disegni (piazza.png, erede_*.png, scagnozzo*.png,
@@ -31,6 +32,8 @@ const ENEMY_H := 120.0                  # altezza del fotogramma dei disegni deg
 # attacco frontale del corazzato: nel fotogramma il corpo occupa 0.563 (sopra c'e' posto per la mazza alzata),
 # nella corsa 0.94 -> si disegna piu' alto per avere il corpo della stessa grandezza
 const ARMOR_ATK_FRONT_H := ENEMY_H * 0.94 / 0.563
+# attacco frontale del veloce: striscia alla stessa scala della corsa frontale (alta 167), qui alta 210
+const FAST_ATK_FRONT_H := ENEMY_H * 210.0 / 167.0
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -54,7 +57,8 @@ const CIVILIANS := ["Bambino_girandola_camminata", "Contadina_gerla_camminata",
 const INTRO_PAGES := [
 	"Il samurai ha seguito le tracce fino a un piccolo villaggio di campagna. La discendente della stirpe reale e' li': una ragazza che vive con la sua famiglia tra i campi di riso.",
 	"Ma l'Ombra Rossa l'ha trovata per prima. I suoi scagnozzi arrivano da ogni sentiero.\n\nL'Erede non ha armi: solo pugni e calci.",
-	"SWIPE verso un nemico quando lampeggia di ROSSO.\nCorazzati: due swipe di seguito.\n\nIl SAMURAI veglia nascosto: dopo 20 colpi a segno, se un nemico sta per colpirti interviene lui.",
+	"SWIPE verso un nemico quando lampeggia di ROSSO.\nCorazzati: due swipe di seguito.\n\nIl SAMURAI veglia nascosto: dopo 20 colpi a segno, se un nemico sta per colpirti interviene lui.
+Oppure TOCCA la sua barra (o SPAZIO): taglia tutti i nemici intorno a te.",
 ]
 
 var state: State = State.INTRO
@@ -101,6 +105,8 @@ var sam_charge := 0
 var choosing := false
 var sam_strike_t := -1.0
 var sam_strike_dir := 0
+var sam_all := false                  # chiamato dal giocatore: taglia i nemici di tutti i lati
+const SAM_BAR_TAP := Rect2(10, 168, 420, 46)   # zona da toccare per chiamare il samurai
 
 # finale
 var finale_t := 0.0
@@ -133,7 +139,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -690,10 +696,34 @@ func sam_save(d: int) -> bool:
 	return true
 
 
+# Il giocatore chiama il samurai (tocco sulla barra o spazio): taglia tutti i nemici intorno all'Erede
+func sam_call() -> void:
+	if not sam_ready or sam_strike_t >= 0.0 or state != State.PLAYING or gameover_t >= 0.0:
+		return
+	choosing = false
+	sam_strike_t = 0.0
+	sam_all = true
+	Fx.throw_puff(self, sam_draw_pos() + Vector2(0, -80))
+	Fx.ring(self, C + Vector2(0, -60), Color(1, 0.9, 0.5), 30.0, 260.0, 0.4, 10.0)
+	camera.add_trauma(0.9)
+	Juice.hit_stop(0.1)
+	for d in 4:
+		var dv: Vector2 = DIR_VEC[d]
+		Fx.slash(self, C + dv * 140.0 + Vector2(0, -60), dv.orthogonal(), 1.6, 2.2)
+	for e in enemies:
+		if e.st != St.DEAD and e.st != St.FLEE:
+			kill_enemy(e, "Samurai!")
+	shurikens.clear()
+	add_text(C + Vector2(-60, -230), "Il samurai!", Color(1, 0.9, 0.4))
+	sam_ready = false
+	sam_charge = 0
+
+
 func sam_strike(d: int) -> void:
 	choosing = false
 	sam_strike_t = 0.0
 	sam_strike_dir = d
+	sam_all = false
 	var dv: Vector2 = DIR_VEC[d]
 	# sbuca dal fumo e spazza subito tutti i nemici di quel lato
 	Fx.throw_puff(self, sam_draw_pos() + Vector2(0, -80))
@@ -722,6 +752,8 @@ func update_sam_strike(delta: float) -> void:
 
 # dove compare il samurai: accanto all'Erede, dal lato dell'attacco
 func sam_draw_pos() -> Vector2:
+	if sam_all:
+		return C + Vector2(95, 10)
 	var dv: Vector2 = DIR_VEC[sam_strike_dir]
 	if sam_strike_dir == Dir.UP or sam_strike_dir == Dir.DOWN:
 		return C + Vector2(95, dv.y * 40.0 + 10.0)
@@ -793,9 +825,14 @@ func _input(event: InputEvent) -> void:
 			d = Dir.LEFT
 		if d >= 0:
 			on_swipe(d)
+		elif kc == KEY_SPACE:
+			sam_call()
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			if sam_ready and SAM_BAR_TAP.has_point(get_global_mouse_position()):
+				sam_call()
+				return
 			press_down = true
 			swiped = false
 			press_pos = get_global_mouse_position()
@@ -824,7 +861,7 @@ func on_swipe(d: int) -> void:
 
 
 func on_tap(_p: Vector2) -> void:
-	pass      # il samurai ora interviene da solo
+	pass      # il samurai si chiama toccando la sua barra (vedi _input)
 
 
 # ------------------------- DEMO -------------------------
@@ -1165,6 +1202,7 @@ func draw_enemy(e) -> void:
 			bob = absf(sin(e.anim * 14.0)) * 6.0
 		var front_name: String = user_name + "_fronte"
 		var atk_front: bool = e.kind == Kind.ARMOR and e.dir == Dir.UP and tex3.has("scagnozzo_corazzato_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.15))
+		var fast_atk_front: bool = e.kind == Kind.FAST and e.dir == Dir.UP and tex3.has("scagnozzo_veloce_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		if atk_front:
 			# corazzato di fronte: in carica alza la mazza e la TIENE IN ALTO (fotogramma 4) finche' non colpisce,
 			# poi colpo (5), impatto a terra (6), si rialza (7) e scappa
@@ -1174,6 +1212,17 @@ func draw_enemy(e) -> void:
 			elif e.st == St.ATK:
 				af = 4 if e.t < 0.1 else 5
 			draw_strip("scagnozzo_corazzato_attacco_fronte", af, p, ARMOR_ATK_FRONT_H, false, col, 0.0, 8)
+		elif fast_atk_front:
+			# veloce di fronte: in carica estrae la katana e la TIENE ALZATA (fotogramma 3) finche' non colpisce,
+			# poi fendente (4) e si rialza in guardia (5, 6) prima di scappare
+			var vf := 6
+			if e.st == St.TELE:
+				vf = 1 if e.t < 0.06 else (2 if e.t < 0.12 else 3)
+			elif e.st == St.ATK:
+				vf = 3 if e.t < 0.08 else 4
+			elif e.t < 0.08:
+				vf = 5
+			draw_strip("scagnozzo_veloce_attacco_fronte", vf, p, FAST_ATK_FRONT_H, false, col, 0.0, 7)
 		elif e.dir == Dir.UP and e.st == St.RUN and tex3.has(front_name):
 			# chi scende dall'alto corre verso di noi: corsa vista di fronte (disegni dell'utente, 8 fotogrammi)
 			draw_strip(front_name, int(e.anim * (14.0 if e.kind == Kind.FAST else 12.0)), p, ENEMY_H, false, col, 0.0, 8)
@@ -1231,7 +1280,7 @@ func draw_sam_bar() -> void:
 	if sam_ready:
 		col = col.lerp(Color.WHITE, 0.25 + 0.25 * sin(clock * 6.0))
 	draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)), col)
-	var txt := "SAMURAI PRONTO" if sam_ready else "SAMURAI"
+	var txt := "SAMURAI PRONTO: TOCCA!" if sam_ready else "SAMURAI"
 	draw_string_outline(ThemeDB.fallback_font, Vector2(184, 201), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, INK)
 	draw_string(ThemeDB.fallback_font, Vector2(184, 201), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.9, 0.4) if sam_ready else Color(0.95, 0.9, 0.8))
 
