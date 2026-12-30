@@ -15,7 +15,8 @@ extends Node2D
 #  ninja_lanciatore.png, samurai_ally.png: strisce orizzontali da 3
 #  fotogrammi) usa quelli; altrimenti segnaposto con gli sprite gia' esistenti.
 #  Prove: -- --demo (gioca da solo), --ondata N (parte dall'ondata N), --perdi (la demo sbaglia),
-#         --samurai (il samurai parte gia' carico), --corazzati / --veloci / --normali (nascono solo di quel tipo)
+#         --samurai (il samurai parte gia' carico), --corazzati / --veloci / --normali (nascono solo di quel tipo),
+#         --sorpasso (a sinistra e in alto un corazzato e subito dietro un veloce che lo sorpassa)
 # ---------------------------------------------------------------
 
 const W := 720.0
@@ -26,6 +27,8 @@ const R_RING := 125.0                   # cerchio di combattimento disegnato att
 const MELEE_DIST := [78.0, 98.0, 88.0, 98.0]
 const HIT_EARLY := 50.0                 # si puo' colpire anche un filo prima che entri nel cerchio
 const QUEUE_GAP := 78.0                 # distanza tra nemici in fila sullo stesso sentiero
+const PASS_SIDE := 30.0                 # di quanto si sposta di lato chi sorpassa un compagno piu' lento
+const PASS_NEAR := 70.0                 # distanza lungo il sentiero sotto cui due che corrono si "toccano"
 const SPR_K := 2.5                      # scala degli sprite dei ninja (46 px logici -> ~115 px)
 const EREDE_H := 150.0                  # altezza del fotogramma dei disegni dell'Erede
 const ENEMY_H := 120.0                  # altezza del fotogramma dei disegni degli scagnozzi
@@ -91,6 +94,7 @@ var best_combo := 0
 var wave := 0
 var to_spawn := 0
 var spawn_t := 0.0
+var test_pass := false
 var wave_pause := 0.0
 var finale_done := false
 var endless := false
@@ -162,6 +166,7 @@ func _ready() -> void:
 	demo_fail = "--perdi" in args
 	test_sam = "--samurai" in args
 	test_armor = "--corazzati" in args
+	test_pass = "--sorpasso" in args
 	test_fast = "--veloci" in args
 	test_grunt = "--normali" in args
 	load_high_score()
@@ -370,6 +375,13 @@ func new_game(start_wave_n: int) -> void:
 func start_wave(n: int) -> void:
 	wave = n
 	to_spawn = wave_count()
+	if test_pass:
+		to_spawn = 0
+		for d in [Dir.LEFT, Dir.UP]:
+			spawn_enemy(d, Kind.ARMOR)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			for d in [Dir.LEFT, Dir.UP]:
+				spawn_enemy(d, Kind.FAST))
 	spawn_t = 1.6
 	wave_pause = 0.0
 	show_banner("ONDATA %d" % wave)
@@ -507,11 +519,13 @@ func spawn_enemy(d: int, k: int) -> void:
 		sp *= 0.8
 	enemies.append({"kind": k, "dir": d, "dist": SPAWN_DIST[d], "st": St.RUN, "t": 0.0,
 			"hp": 2 if k == Kind.ARMOR else 1, "speed": sp, "tele": tl, "anim": randf() * 6.0,
-			"throw_t": 1.0, "winding": false, "throw_anim": 0.0, "flip": randf() < 0.5})
+			"throw_t": 1.0, "winding": false, "throw_anim": 0.0, "flip": randf() < 0.5, "side": 0.0})
 
 
 func enemy_pos(e) -> Vector2:
-	return C + (DIR_VEC[e.dir] as Vector2) * float(e.dist)
+	var v: Vector2 = DIR_VEC[e.dir]
+	# side: spostamento di lato mentre sorpassa (perpendicolare al sentiero)
+	return C + v * float(e.dist) + Vector2(-v.y, v.x) * float(e.side)
 
 
 func update_enemies(dt: float) -> void:
@@ -523,11 +537,19 @@ func update_enemies(dt: float) -> void:
 		match e.st:
 			St.RUN:
 				var limit: float = THROW_DIST[e.dir] if e.kind == Kind.THROWER else MELEE_DIST[e.dir]
-				# non sorpassa chi gli sta davanti sullo stesso sentiero
+				# si mette in fila solo dietro a chi si e' gia' fermato davanti all'Erede (carica / colpisce):
+				# chi corre piu' veloce puo' sorpassare un compagno che corre, scartando di lato
+				var side_goal := 0.0
 				for o in enemies:
-					if o != e and o.dir == e.dir and o.dist < e.dist and o.st != St.DEAD and o.st != St.FLEE and o.kind != Kind.THROWER:
+					if o == e or o.dir != e.dir or o.st == St.DEAD or o.st == St.FLEE:
+						continue
+					if o.st != St.RUN and o.kind != Kind.THROWER and o.dist < e.dist:
 						limit = maxf(limit, float(o.dist) + QUEUE_GAP)
-				e.dist = maxf(float(e.dist) - float(e.speed) * dt, limit)
+					elif o.st == St.RUN and absf(float(o.dist) - float(e.dist)) < PASS_NEAR and float(e.speed) > float(o.speed):
+						side_goal = PASS_SIDE * (-1.0 if e.flip else 1.0)
+				# minf: se era gia' piu' avanti della fila (stava sorpassando) non torna indietro di colpo
+				e.dist = maxf(float(e.dist) - float(e.speed) * dt, minf(limit, float(e.dist)))
+				e.side = move_toward(float(e.side), side_goal, 160.0 * dt)
 				if e.kind == Kind.THROWER:
 					if e.dist <= THROW_DIST[e.dir] + 0.5:
 						e.st = St.AIM
@@ -538,6 +560,7 @@ func update_enemies(dt: float) -> void:
 					e.t = 0.0
 					Fx.ring(self, enemy_pos(e) + Vector2(0, -50), Color(1, 0.25, 0.2), 20.0, 70.0, 0.25, 6.0)
 			St.TELE:
+				e.side = move_toward(float(e.side), 0.0, 200.0 * dt)
 				if e.t >= e.tele:
 					e.st = St.ATK
 					e.t = 0.0
