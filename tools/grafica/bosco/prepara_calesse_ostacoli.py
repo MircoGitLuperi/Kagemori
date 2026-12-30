@@ -1,6 +1,6 @@
 """Ritaglia i disegni dell'utente per il capitolo 2 (copia di prova del bosco).
 
-- assets/capitolo2_bosco/calesse_fronte_passo.png (griglia 6x2, 12 fotogrammi del passo)
+- originale_calesse_fronte_passo.png (qui accanto) (griglia 6x2, 12 fotogrammi del passo)
     -> assets/capitolo2_bosco/calesse_0..11.png (+ _sil): stesso riquadro per tutti, base in basso,
        ridotti a CALESSE_H px di altezza (1 px = 1 unita' del disegno).
 - originale_ostacoli.png (qui accanto) (2 colonne x 4 righe, 8 ostacoli)
@@ -38,7 +38,7 @@ def bbox(a: np.ndarray, soglia: int = 8):
 
 
 def calesse() -> None:
-    im = Image.open(BOSCO / "calesse_fronte_passo.png").convert("RGBA")
+    im = Image.open(Path(__file__).parent / "originale_calesse_fronte_passo.png").convert("RGBA")
     W, H = im.size
     cw, ch = W // 6, H // 2
     celle = [im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)) for r in range(2) for c in range(6)]
