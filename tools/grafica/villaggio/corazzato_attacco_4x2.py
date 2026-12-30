@@ -7,6 +7,9 @@ Sfondo = nero collegato al bordo (dopo binary_closing), poi fill_holes; i pezzi 
 vanno al riquadro della griglia in cui cadono. Piedi sulla riga di terra di ogni fila, centro sul busto.
 Scrive assets/capitolo3_villaggio/scagnozzo_corazzato_attacco_{laterale,dietro}.png (8 fotogrammi)
 e stampa l'altezza a cui disegnarle nel gioco perche' il corpo sia grande come in scagnozzo_corazzato.png.
+Anche la CORSA laterale (originale_corazzato_corsa_laterale.png, 4x2, 8 passi, guarda a sinistra) ->
+scagnozzo_corazzato_corsa_laterale.png, specchiata per guardare a destra come gli altri.
+Anche la CORSA DI SPALLE (originale_corazzato_corsa_dietro.png, 4x2, 8 passi) -> scagnozzo_corazzato_corsa_dietro.png.
 Uso: python corazzato_attacco_4x2.py
 """
 from pathlib import Path
@@ -20,7 +23,8 @@ BODY_GAME = 120 * 427 / 450      # corpo del corazzato laterale nel gioco (ENEMY
 T = 14
 
 
-def build(src, out):
+def build(src, out, run=False, mirror=True):
+    """run=True: corsa (guarda a SINISTRA nel disegno -> specchiata; terra = piede piu' basso della fila, niente taglio)"""
     rgb = np.asarray(Image.open(src).convert("RGB")).copy()
     H0, W0 = rgb.shape[:2]
     dark = rgb.max(axis=2) < T
@@ -43,7 +47,8 @@ def build(src, out):
         ys, xs = np.nonzero(m)
         figs.append(dict(m=m, ys=ys, xs=xs, row=c // 4))
     # riga di terra di ogni fila: mediana dei piedi (le schegge dell'impatto scendono un po' di piu')
-    ground = {r: int(np.median([f["ys"].max() for f in figs if f["row"] == r])) for r in (0, 1)}
+    pick = np.max if run else np.median
+    ground = {r: int(pick([f["ys"].max() for f in figs if f["row"] == r])) for r in (0, 1)}
     body_h = ground[0] - figs[0]["ys"].min()          # fotogramma 0: cappello -> piedi
     parts = []
     for f in figs:
@@ -61,6 +66,14 @@ def build(src, out):
     strip = Image.new("RGBA", (W * 8, up), (0, 0, 0, 0))
     for i, p in enumerate(parts):
         strip.alpha_composite(p["img"], (i * W + round(W / 2 - (p["cx"] - p["x0"])), up - 4 - (p["g"] - p["y0"])))
+    if run and mirror:
+        strip = Image.fromarray(np.asarray(strip)[:, ::-1].copy(), "RGBA")
+        strip = Image.merge("RGBA", strip.split())
+        # dopo lo specchio anche l'ordine dei fotogrammi si e' invertito: lo rimetto giusto
+        fr = [strip.crop((i * W, 0, (i + 1) * W, up)) for i in range(8)][::-1]
+        strip = Image.new("RGBA", (W * 8, up), (0, 0, 0, 0))
+        for i, f in enumerate(fr):
+            strip.alpha_composite(f, (i * W, 0))
     strip.save(out)
     print("scritto", out.name, strip.size, "altezza nel gioco =", round(up * BODY_GAME / body_h, 1))
 
@@ -68,6 +81,8 @@ def build(src, out):
 def main():
     for nm in ("laterale", "dietro"):
         build(HERE / f"originale_corazzato_attacco_{nm}.png", ASSETS / f"scagnozzo_corazzato_attacco_{nm}.png")
+    build(HERE / "originale_corazzato_corsa_laterale.png", ASSETS / "scagnozzo_corazzato_corsa_laterale.png", run=True)
+    build(HERE / "originale_corazzato_corsa_dietro.png", ASSETS / "scagnozzo_corazzato_corsa_dietro.png", run=True, mirror=False)
 
 
 if __name__ == "__main__":

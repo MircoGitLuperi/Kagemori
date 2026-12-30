@@ -41,6 +41,11 @@ const GRUNT_ATK_FRONT_H := 132.3
 # attacco del corazzato di lato e di spalle (dal basso): corpo grande come in scagnozzo_corazzato.png
 const ARMOR_ATK_SIDE_H := 157.7
 const ARMOR_ATK_BACK_H := 171.8
+# corsa laterale del corazzato (8 passi): corpo grande come in scagnozzo_corazzato.png
+const ARMOR_RUN_SIDE_H := 118.6
+# corsa di spalle (chi sale dal basso): corpo grande come in scagnozzo_corazzato.png; ordine dei fotogrammi del foglio
+const ARMOR_RUN_BACK_H := 123.5
+const RUN_BACK_ORDER := [1, 2, 3, 4, 5, 6, 7]  # il fotogramma 0 del foglio e' da fermo: saltato
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -147,7 +152,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte", "scagnozzo_corazzato_attacco_laterale", "scagnozzo_corazzato_attacco_dietro"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte", "scagnozzo_corazzato_attacco_laterale", "scagnozzo_corazzato_attacco_dietro", "scagnozzo_corazzato_corsa_laterale", "scagnozzo_corazzato_corsa_dietro"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -1272,6 +1277,14 @@ func draw_enemy(e) -> void:
 		elif e.dir == Dir.UP and e.st == St.RUN and tex3.has(front_name):
 			# chi scende dall'alto corre verso di noi: corsa vista di fronte (disegni dell'utente, 8 fotogrammi)
 			draw_strip(front_name, int(e.anim * (14.0 if e.kind == Kind.FAST else 12.0)), p, ENEMY_H, false, col, 0.0, 8)
+		elif e.dir == Dir.DOWN and e.st == St.RUN and tex3.has(user_name + "_corsa_dietro"):
+			# chi sale dal basso corre verso l'Erede: lo vediamo di spalle (disegni dell'utente)
+			draw_strip(user_name + "_corsa_dietro", RUN_BACK_ORDER[int(e.anim * 12.0) % RUN_BACK_ORDER.size()], p, ARMOR_RUN_BACK_H, false, col, 0.0, 8)
+		elif (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and (e.st == St.RUN or e.st == St.FLEE) and tex3.has(user_name + "_corsa_laterale"):
+			# corsa di lato (anche quando scappa, girato all'indietro): disegni dell'utente, 8 passi.
+			# Chi sale dal basso NON la usa: li' serve una corsa vista di spalle
+			draw_strip(user_name + "_corsa_laterale", int(e.anim * 12.0), p, ARMOR_RUN_SIDE_H,
+					(not face_left) if e.st == St.FLEE else face_left, col, 0.0, 8)
 		else:
 			draw_strip(user_name, fr, p - Vector2(0, bob), ENEMY_H, (not face_left) if e.st == St.FLEE else face_left, col)
 	elif e.st == St.ATK:
