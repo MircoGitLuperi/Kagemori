@@ -38,6 +38,9 @@ const FAST_ATK_FRONT_H := ENEMY_H * 210.0 / 167.0
 const GRUNT_ATK_SIDE_H := 124.4
 # attacco frontale del normale: corpo grande come nella corsa frontale
 const GRUNT_ATK_FRONT_H := 132.3
+# attacco del corazzato di lato e di spalle (dal basso): corpo grande come in scagnozzo_corazzato.png
+const ARMOR_ATK_SIDE_H := 157.7
+const ARMOR_ATK_BACK_H := 171.8
 const MAX_HEARTS := 3
 const FINALE_WAVE := 10
 const SWIPE_MIN := 60.0
@@ -144,7 +147,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte", "scagnozzo_corazzato_attacco_laterale", "scagnozzo_corazzato_attacco_dietro"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -1213,7 +1216,25 @@ func draw_enemy(e) -> void:
 		var fast_atk_front: bool = e.kind == Kind.FAST and e.dir == Dir.UP and tex3.has("scagnozzo_veloce_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		var grunt_atk_side: bool = e.kind == Kind.GRUNT and (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and tex3.has("scagnozzo_attacco_laterale") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		var grunt_atk_front: bool = e.kind == Kind.GRUNT and e.dir == Dir.UP and tex3.has("scagnozzo_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
-		if grunt_atk_side or grunt_atk_front:
+		var armor_atk_nm := ""
+		if e.kind == Kind.ARMOR and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.15)):
+			if e.dir == Dir.DOWN:
+				armor_atk_nm = "scagnozzo_corazzato_attacco_dietro"
+			elif e.dir == Dir.LEFT or e.dir == Dir.RIGHT:
+				armor_atk_nm = "scagnozzo_corazzato_attacco_laterale"
+			if not tex3.has(armor_atk_nm):
+				armor_atk_nm = ""
+		if armor_atk_nm != "":
+			# corazzato di lato (specchiato se viene da destra) o di spalle (sale dal basso): alza la mazza e la TIENE
+			# SOPRA LA TESTA (3) finche' non colpisce, poi colpo con la scia (4, 5), impatto (6) e si rialza (7)
+			var cf := 7
+			if e.st == St.TELE:
+				cf = 0 if e.t < 0.05 else (1 if e.t < 0.1 else (2 if e.t < 0.15 else 3))
+			elif e.st == St.ATK:
+				cf = 4 if e.t < 0.06 else (5 if e.t < 0.12 else 6)
+			var back: bool = e.dir == Dir.DOWN
+			draw_strip(armor_atk_nm, cf, p, ARMOR_ATK_BACK_H if back else ARMOR_ATK_SIDE_H, false if back else face_left, col, 0.0, 8)
+		elif grunt_atk_side or grunt_atk_front:
 			# normale di lato (specchiato se viene da destra) o di fronte: estrae la katana e la TIENE ALZATA (2) finche' non colpisce,
 			# poi fendente (3), affondo (4) e guardia (5) prima di scappare
 			var gf := 5
