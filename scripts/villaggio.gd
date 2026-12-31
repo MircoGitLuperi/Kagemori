@@ -46,6 +46,10 @@ const ARMOR_ATK_SIDE_H := 157.7
 const ARMOR_ATK_BACK_H := 171.8
 # corsa laterale del corazzato (8 passi): corpo grande come in scagnozzo_corazzato.png
 const ARMOR_RUN_SIDE_H := 118.6
+# corsa laterale del veloce (8 passi, disegno dell'utente): corpo grande come in scagnozzo_veloce.png
+const FAST_RUN_SIDE_H := 96.8
+# attacco laterale del veloce (8 fotogrammi, disegno dell'utente): stessa scala della corsa laterale
+const FAST_ATK_SIDE_H := 132.1
 # corsa di spalle (chi sale dal basso): corpo grande come in scagnozzo_corazzato.png; ordine dei fotogrammi del foglio
 const ARMOR_RUN_BACK_H := 123.5
 const RUN_BACK_ORDER := [1, 2, 3, 4, 5, 6, 7]  # il fotogramma 0 del foglio e' da fermo: saltato
@@ -156,7 +160,7 @@ func _ready() -> void:
 	randomize()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for n in ["piazza", "erede_idle", "erede_punch_dx", "erede_punch_sx", "erede_kick", "erede_kick_volante", "erede_kick_dietro", "erede_punch_dietro", "erede_punch_dietro_b", "erede_hurt",
-			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte", "scagnozzo_corazzato_attacco_laterale", "scagnozzo_corazzato_attacco_dietro", "scagnozzo_corazzato_corsa_laterale", "scagnozzo_corazzato_corsa_dietro"]:
+			"scagnozzo", "scagnozzo_corazzato", "scagnozzo_veloce", "ninja_lanciatore", "samurai_ally", "scagnozzo_corazzato_fronte", "scagnozzo_veloce_fronte", "scagnozzo_fronte", "scagnozzo_corazzato_attacco_fronte", "scagnozzo_veloce_attacco_fronte", "scagnozzo_attacco_laterale", "scagnozzo_attacco_fronte", "scagnozzo_corazzato_attacco_laterale", "scagnozzo_corazzato_attacco_dietro", "scagnozzo_corazzato_corsa_laterale", "scagnozzo_corazzato_corsa_dietro", "scagnozzo_veloce_corsa_laterale", "scagnozzo_veloce_attacco_laterale"]:
 		var p := "res://assets/capitolo3_villaggio/%s.png" % n
 		if ResourceLoader.exists(p):
 			tex3[n] = load(p)
@@ -1242,6 +1246,7 @@ func draw_enemy(e) -> void:
 		var front_name: String = user_name + "_fronte"
 		var atk_front: bool = e.kind == Kind.ARMOR and e.dir == Dir.UP and tex3.has("scagnozzo_corazzato_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.15))
 		var fast_atk_front: bool = e.kind == Kind.FAST and e.dir == Dir.UP and tex3.has("scagnozzo_veloce_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
+		var fast_atk_side: bool = e.kind == Kind.FAST and (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and tex3.has("scagnozzo_veloce_attacco_laterale") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		var grunt_atk_side: bool = e.kind == Kind.GRUNT and (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and tex3.has("scagnozzo_attacco_laterale") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		var grunt_atk_front: bool = e.kind == Kind.GRUNT and e.dir == Dir.UP and tex3.has("scagnozzo_attacco_fronte") 				and (e.st == St.TELE or e.st == St.ATK or (e.st == St.FLEE and e.t < 0.16))
 		var armor_atk_nm := ""
@@ -1286,6 +1291,17 @@ func draw_enemy(e) -> void:
 			elif e.st == St.ATK:
 				af = 4 if e.t < 0.1 else 5
 			draw_strip("scagnozzo_corazzato_attacco_fronte", af, p, ARMOR_ATK_FRONT_H, false, col, 0.0, 8)
+		elif fast_atk_side:
+			# veloce di lato (specchiato se viene da destra): guardia (0), alza la katana (1) e la TIENE SOPRA LA TESTA (2)
+			# finche' non colpisce, poi fendenti con la scia (3, 4), colpo finito (5) e torna in guardia (6, 7) prima di scappare
+			var sf := 7
+			if e.st == St.TELE:
+				sf = 0 if e.t < 0.06 else (1 if e.t < 0.12 else 2)
+			elif e.st == St.ATK:
+				sf = 3 if e.t < 0.07 else (4 if e.t < 0.14 else 5)
+			elif e.t < 0.08:
+				sf = 6
+			draw_strip("scagnozzo_veloce_attacco_laterale", sf, p, FAST_ATK_SIDE_H, face_left, col, 0.0, 8)
 		elif fast_atk_front:
 			# veloce di fronte: in carica estrae la katana e la TIENE ALZATA (fotogramma 3) finche' non colpisce,
 			# poi fendente (4) e si rialza in guardia (5, 6) prima di scappare
@@ -1306,7 +1322,8 @@ func draw_enemy(e) -> void:
 		elif (e.dir == Dir.LEFT or e.dir == Dir.RIGHT) and (e.st == St.RUN or e.st == St.FLEE) and tex3.has(user_name + "_corsa_laterale"):
 			# corsa di lato (anche quando scappa, girato all'indietro): disegni dell'utente, 8 passi.
 			# Chi sale dal basso NON la usa: li' serve una corsa vista di spalle
-			draw_strip(user_name + "_corsa_laterale", int(e.anim * 12.0), p, ARMOR_RUN_SIDE_H,
+			draw_strip(user_name + "_corsa_laterale", int(e.anim * (14.0 if e.kind == Kind.FAST else 12.0)), p,
+					FAST_RUN_SIDE_H if e.kind == Kind.FAST else ARMOR_RUN_SIDE_H,
 					(not face_left) if e.st == St.FLEE else face_left, col, 0.0, 8)
 		else:
 			draw_strip(user_name, fr, p - Vector2(0, bob), ENEMY_H, (not face_left) if e.st == St.FLEE else face_left, col)
