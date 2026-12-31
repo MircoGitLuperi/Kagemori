@@ -4,7 +4,7 @@ class_name BossDuello
 # ---------------------------------------------------------------
 #  BOSS DEL CAPITOLO 1: duello in prima persona a colpi di shuriken
 #  contro il Jonin dell'Ombra Rossa (sprite boss_idle/throw/hurt,
-#  da tools/grafica/ninja/render_boss.py).
+#  dal disegno dell'utente con tools/grafica/ninja/boss1_utente.py --install).
 #  - Il boss non sta mai fermo: corre a destra e a sinistra, fa salti
 #    rapidi e capriole (i mirini si muovono con lui).
 #  - MIRINI ROSSI (veloci): compaiono a caso sulla sagoma del boss.
@@ -26,6 +26,9 @@ const H := 1280.0
 const BOSS_SCALE := 8.0          # sprite 80x92 logici -> ~740 px di altezza
 const BODY_MID := 46.0           # centro del corpo (unita' logiche dai piedi): perno delle capriole
 const FEET_Y := 1150.0
+const LOG_SHEET := "res://assets/capitolo1_castello/boss_legno.png"
+const LOG_K := 2.44              # scala di boss_legno.png: il boss del segno alto come in boss_idle
+const LOG_SWAP := 0.32           # quando il vortice lascia il posto al tronco
 const X_MIN := 170.0
 const X_MAX := 550.0
 const INTRO_TIME := 2.2
@@ -139,6 +142,9 @@ func _process(delta: float) -> void:
 	ghosts = ghosts.filter(func(g): return g["t"] < 0.35)
 	for l in logs:
 		l["t"] += delta
+		if not l["poof"] and l["t"] >= LOG_SWAP and ResourceLoader.exists(LOG_SHEET):
+			l["poof"] = true   # dal vortice esce il tronco
+			Fx.poof(get_parent(), Vector2(l["x"], FEET_Y - 300), 80, false, 1.4)
 	logs = logs.filter(func(l): return l["t"] < 1.6)
 	for sh in shots:
 		sh["t"] += delta
@@ -269,6 +275,8 @@ func start_evade() -> void:
 	if randf() < 0.3:
 		side = -side
 	var r := randf()
+	if "--kawarimi" in OS.get_cmdline_user_args():   # prova: schiva sempre col tronco
+		r = 0.9
 	if r < 0.4:
 		evade = Evade.DODGE
 		evade_to = clampf(boss_x + side * randf_range(180, 260), X_MIN, X_MAX)
@@ -281,8 +289,9 @@ func start_evade() -> void:
 	else:
 		evade = Evade.LOG
 		evade_to = pick_far_x()
-		Fx.poof(get_parent(), Vector2(boss_x, FEET_Y - 360), 95, false, 2.0)
-		logs.append({"x": boss_x, "t": 0.0, "dir": side * -1.0})
+		if not ResourceLoader.exists(LOG_SHEET):   # col disegno dell'utente il fumo arriva dopo il vortice
+			Fx.poof(get_parent(), Vector2(boss_x, FEET_Y - 360), 95, false, 2.0)
+		logs.append({"x": boss_x, "t": 0.0, "dir": side * -1.0, "poof": false})
 		bits.append({"pos": Vector2(boss_x, FEET_Y - 760), "text": "Kawarimi!", "t": 0.0, "col": Color(0.95, 0.8, 0.55)})
 
 
@@ -371,7 +380,7 @@ func target_pos(tg: Dictionary) -> Vector2:
 
 
 func hand_pos() -> Vector2:
-	return body_point(Vector2(20, 62))
+	return body_point(Vector2(-18, 66))   # shuriken alzato nella carica (disegno dell'utente)
 
 
 func release_stars() -> void:
@@ -580,8 +589,31 @@ func draw_ghosts() -> void:
 		draw_body("boss_throw", 2, Color(1.0, 0.35, 0.35, a), c, g["rot"])
 
 
-# Tronco della sostituzione (kawarimi): compare nel fumo, oscilla, cade di lato e svanisce
+# Tronco della sostituzione (kawarimi) col disegno dell'utente (boss_legno.png, 4 fotogrammi da
+# tools/grafica/ninja/boss1_legno.py): segno con le mani (0), vortice (1), al suo posto il tronco
+# colpito dallo shuriken (2), poi il tronco con gli shuriken piantati (3) che oscilla, cade di lato e svanisce
+func draw_log_sheet(l: Dictionary) -> void:
+	var tt: float = l["t"]
+	var f := 0 if tt < 0.12 else (1 if tt < LOG_SWAP else (2 if tt < 0.5 else 3))
+	var a := clampf((1.6 - tt) / 0.4, 0.0, 1.0)
+	var fall := clampf((tt - 0.75) / 0.5, 0.0, 1.0)
+	var rot := 0.0
+	if f == 3:
+		rot = l["dir"] * (sin(tt * 18.0) * 0.05 * (1.0 - fall) + fall * fall * 1.35)
+	var sc := LOG_K * (1.0 + (0.06 * sin(tt * 40.0) if f == 1 else 0.0))   # il vortice pulsa
+	var tex := Sprites.tex("boss_legno")
+	var fw := tex.get_width() / 4.0
+	var fh := float(tex.get_height())
+	draw_set_transform(Vector2(l["x"], FEET_Y + 4.0 * sc), rot, Vector2(sc, sc))
+	draw_texture_rect_region(tex, Rect2(-fw * 0.5, -fh, fw, fh), Rect2(f * fw, 0, fw, fh), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# Tronco disegnato da codice (se manca boss_legno.png): compare nel fumo, oscilla, cade di lato e svanisce
 func draw_log(l: Dictionary) -> void:
+	if ResourceLoader.exists(LOG_SHEET):
+		draw_log_sheet(l)
+		return
 	var tt: float = l["t"]
 	var a := clampf((1.6 - tt) / 0.4, 0.0, 1.0)
 	var fall := clampf((tt - 0.35) / 0.5, 0.0, 1.0)
